@@ -1,18 +1,48 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Pencil } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
+import { ChevronRight, Pencil, TrendingUp, X } from "lucide-react";
 import {
+  crearSeguimientoParaAlumno,
   listarAlumnos,
   listarProfesores,
   listarRutinasDeAlumno,
   listarSeguimientoDeAlumno,
+  listarTodasLasRutinas,
+  modificarSeguimientoDeAlumno,
   modificarUsuario,
 } from "@/api/admin";
 import { listarComentarios } from "@/api/comentarios";
-import { agruparPorDia } from "@/utils/dias";
-import { NIVEL_LABEL, formatearFecha } from "@/utils/formato";
+import { DIAS } from "@/utils/dias";
+import { NIVEL_LABEL, OBJETIVOS_SEGUIMIENTO, formatearFecha } from "@/utils/formato";
 import { DetalleRutinaModal } from "./DetalleRutinaModal";
 import { FormRutina } from "./FormRutina";
+
+const ETIQUETA_TAB: Record<string, string> = {
+  rutinas: "Rutina",
+  datos: "Datos",
+  historial: "Historial",
+  comentarios: "Comentarios",
+};
+
+/** Tira de 7 días (L M M J V S D) resaltando los que tienen ejercicios cargados. */
+function TiraDias({ items }: { items: any[] }) {
+  const diasConEjercicios = new Set((items ?? []).map((i) => i.dia));
+  return (
+    <div className="flex gap-1">
+      {DIAS.map((d) => (
+        <span
+          key={d.codigo}
+          className={`flex h-6 w-6 items-center justify-center rounded text-[11px] font-medium ${
+            diasConEjercicios.has(d.codigo) ? "bg-brand-accent/20 text-brand-accent" : "bg-white/5 text-white/30"
+          }`}
+        >
+          {d.corto.charAt(0)}
+        </span>
+      ))}
+    </div>
+  );
+}
 
 const COLORES_AVATAR = [
   "bg-pink-500/20 text-pink-400",
@@ -33,10 +63,10 @@ function iniciales(nombre: string, apellido: string) {
 
 export function RutinasAdminPage() {
   const queryClient = useQueryClient();
+  const [searchParams] = useSearchParams();
 
   const [busquedaInput, setBusquedaInput] = useState("");
   const [busqueda, setBusqueda] = useState("");
-  const [estadoFiltro, setEstadoFiltro] = useState("");
   const [alumnoId, setAlumnoId] = useState<number | null>(null);
   const [tab, setTab] = useState<"rutinas" | "datos" | "historial" | "comentarios">("rutinas");
   // null = cerrado; { rutina: null } = nueva rutina; { rutina } = edición
@@ -49,19 +79,64 @@ export function RutinasAdminPage() {
   }, [busquedaInput]);
 
   const { data: paginaAlumnos, isLoading: cargandoAlumnos } = useQuery({
-    queryKey: ["rutinas-admin-alumnos", busqueda, estadoFiltro],
-    queryFn: () => listarAlumnos({ search: busqueda || undefined, estado: estadoFiltro || undefined }),
+    queryKey: ["rutinas-admin-alumnos"],
+    queryFn: () => listarAlumnos({ page_size: 500 }),
   });
-  const alumnos = paginaAlumnos?.results ?? [];
+  const todosLosAlumnos = paginaAlumnos?.results ?? [];
 
-  // Selecciona el primer alumno de la lista automáticamente
+  const { data: todasLasRutinas } = useQuery({
+    queryKey: ["rutinas-admin-todas"],
+    queryFn: listarTodasLasRutinas,
+  });
+
+  // Rutina más reciente de cada alumno (para mostrarla en el listado sin pedir una por una).
+  const rutinaPorAlumno = useMemo(() => {
+    const mapa = new Map<number, any>();
+    for (const r of todasLasRutinas ?? []) {
+      if (!mapa.has(r.usuario)) mapa.set(r.usuario, r);
+    }
+    return mapa;
+  }, [todasLasRutinas]);
+
+  const alumnos = useMemo(() => {
+    const termino = busqueda.trim().toLowerCase();
+    if (!termino) return todosLosAlumnos;
+    return todosLosAlumnos.filter((a: any) => {
+      const nombreRutina = rutinaPorAlumno.get(a.id)?.nombre ?? "";
+      return (
+        `${a.first_name} ${a.apellido}`.toLowerCase().includes(termino) ||
+        a.dni?.includes(termino) ||
+        nombreRutina.toLowerCase().includes(termino)
+      );
+    });
+  }, [todosLosAlumnos, busqueda, rutinaPorAlumno]);
+
+  // Deep-link desde "Alumnos": /admin/rutinas?alumno=<id>&nueva=1
+  // Depende de searchParams (no de []): si "Rutinas" ya estaba montado en esta
+  // sesión, React Router no remonta el componente al volver a navegar acá, así
+  // que un efecto con deps vacías nunca se volvía a disparar.
   useEffect(() => {
-    if (!alumnoId && alumnos.length > 0) {
+    const alumnoParam = searchParams.get("alumno");
+    if (alumnoParam) {
+      setAlumnoId(Number(alumnoParam));
+      if (searchParams.get("nueva") === "1") {
+        setFormRutina({ rutina: null });
+      }
+    }
+  }, [searchParams]);
+
+  // Selecciona el primer alumno de la lista automáticamente, pero no si hay un
+  // ?alumno= en la URL: si la lista ya estaba en caché de una visita anterior
+  // (alumnos.length > 0 ya en el primer render), este efecto corría en el mismo
+  // commit que el de arriba y, viendo el mismo alumnoId viejo, pisaba su
+  // selección con el primero de la lista.
+  useEffect(() => {
+    if (!alumnoId && alumnos.length > 0 && !searchParams.get("alumno")) {
       setAlumnoId(alumnos[0].id);
     }
-  }, [alumnos, alumnoId]);
+  }, [alumnos, alumnoId, searchParams]);
 
-  const alumno = alumnos.find((a: any) => a.id === alumnoId) ?? null;
+  const alumno = todosLosAlumnos.find((a: any) => a.id === alumnoId) ?? null;
 
   const { data: rutinas } = useQuery({
     queryKey: ["rutinas-de-alumno", alumnoId],
@@ -79,14 +154,10 @@ export function RutinasAdminPage() {
 
   return (
     <div>
-      <div className="mb-3 text-xs text-white/40">
-        Rutinas <span className="mx-1">›</span> <span className="text-white/70">Alumnos</span>
-      </div>
-
       <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold">Rutinas por alumno</h1>
-          <p className="text-sm text-white/50">Consultá las rutinas y visualizá el detalle de cada alumno.</p>
+          <h1 className="text-2xl font-bold">Rutinas</h1>
+          <p className="text-sm text-white/50">Consultá y asigná las rutinas de cada alumno.</p>
         </div>
         <button
           onClick={() => setFormRutina({ rutina: null })}
@@ -100,23 +171,14 @@ export function RutinasAdminPage() {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_380px]">
         {/* Columna izquierda: buscador + tabla de alumnos */}
         <div>
-          <div className="mb-3 flex flex-wrap gap-2">
+          <div className="mb-3">
             <input
               type="text"
               value={busquedaInput}
               onChange={(e) => setBusquedaInput(e.target.value)}
-              placeholder="Buscar alumno..."
-              className="min-w-[200px] flex-1 rounded-lg bg-brand-surface px-3 py-2 text-sm outline-none ring-1 ring-white/10 focus:ring-brand-accent"
+              placeholder="Buscar alumno o rutina..."
+              className="w-full rounded-lg bg-brand-surface px-3 py-2 text-sm outline-none ring-1 ring-white/10 focus:ring-brand-accent"
             />
-            <select
-              value={estadoFiltro}
-              onChange={(e) => setEstadoFiltro(e.target.value)}
-              className="rounded-lg bg-brand-surface px-3 py-2 text-sm outline-none ring-1 ring-white/10"
-            >
-              <option value="">Todos los estados</option>
-              <option value="activo">Activo</option>
-              <option value="inactivo">Inactivo</option>
-            </select>
           </div>
 
           <div className="overflow-hidden rounded-xl bg-brand-surface">
@@ -127,19 +189,21 @@ export function RutinasAdminPage() {
             ) : (
               <table className="w-full table-fixed text-left text-sm">
                 <colgroup>
-                  <col className="w-[52%]" />
-                  <col className="w-[26%]" />
-                  <col className="w-[22%]" />
+                  <col className="w-[40%]" />
+                  <col className="w-[36%]" />
+                  <col className="w-[24%]" />
                 </colgroup>
                 <thead>
                   <tr className="border-b border-white/10 text-white/50">
                     <th className="px-4 py-3 font-medium">Alumno</th>
-                    <th className="px-4 py-3 font-medium">DNI</th>
-                    <th className="px-4 py-3 font-medium">Estado</th>
+                    <th className="px-4 py-3 text-center font-medium">Rutina actual</th>
+                    <th className="px-4 py-3 text-center font-medium">Profesor</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {alumnos.map((a: any) => (
+                  {alumnos.map((a: any) => {
+                    const rutinaDeLista = rutinaPorAlumno.get(a.id);
+                    return (
                     <tr
                       key={a.id}
                       onClick={() => seleccionarAlumno(a.id)}
@@ -149,27 +213,36 @@ export function RutinasAdminPage() {
                           : "border-l-transparent hover:bg-white/5"
                       }`}
                     >
-                      <td className="px-4 py-3">
+                      <td className="px-4 py-3 align-middle">
                         <div className="flex items-center gap-2">
                           <div
                             className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${colorAvatar(a.id)}`}
                           >
                             {iniciales(a.first_name, a.apellido)}
                           </div>
-                          <span className="truncate">
-                            {a.first_name} {a.apellido}
-                          </span>
+                          <div className="min-w-0">
+                            <p className="truncate font-medium">
+                              {a.first_name} {a.apellido}
+                            </p>
+                            <p className="truncate text-xs text-white/40">DNI {a.dni}</p>
+                          </div>
                         </div>
                       </td>
-                      <td className="px-4 py-3 text-white/70">{a.dni}</td>
-                      <td className="px-4 py-3">
-                        <Pill
-                          texto={a.estado === "activo" ? "Activo" : "Inactivo"}
-                          tono={a.estado === "activo" ? "accent" : "gris"}
-                        />
+                      <td className="px-4 py-3 align-middle text-center">
+                        {rutinaDeLista ? (
+                          <div className="flex flex-col items-center">
+                            <p className="mb-1 truncate font-medium">{rutinaDeLista.nombre || "Rutina"}</p>
+                            <TiraDias items={rutinaDeLista.items ?? []} />
+                          </div>
+                        ) : (
+                          <Pill texto="Sin rutina" tono="gris" />
+                        )}
+                      </td>
+                      <td className="px-4 py-3 align-middle text-center text-white/70">
+                        {a.profesor_asignado_nombre ?? "—"}
                       </td>
                     </tr>
-                  ))}
+                  );})}
                 </tbody>
               </table>
             )}
@@ -189,17 +262,17 @@ export function RutinasAdminPage() {
                   {iniciales(alumno.first_name, alumno.apellido)}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate font-semibold">
-                    {alumno.first_name} {alumno.apellido}
-                  </p>
+                  <div className="flex items-center gap-2">
+                    <p className="truncate font-semibold">
+                      {alumno.first_name} {alumno.apellido}
+                    </p>
+                    <Pill
+                      texto={alumno.estado === "activo" ? "Activo" : "Inactivo"}
+                      tono={alumno.estado === "activo" ? "accent" : "gris"}
+                    />
+                  </div>
                   <p className="text-xs text-white/50">DNI {alumno.dni}</p>
                 </div>
-              </div>
-              <div className="mb-4">
-                <Pill
-                  texto={alumno.estado === "activo" ? "Activo" : "Inactivo"}
-                  tono={alumno.estado === "activo" ? "accent" : "gris"}
-                />
               </div>
 
               <div className="mb-4 flex gap-1 border-b border-white/10 text-sm">
@@ -210,13 +283,13 @@ export function RutinasAdminPage() {
                       setTab(t);
                       setRutinaDetalleId(null);
                     }}
-                    className={`px-3 py-2 capitalize ${
+                    className={`px-3 py-2 ${
                       tab === t
                         ? "border-b-2 border-brand-accent text-brand-accent"
                         : "text-white/50 hover:text-white"
                     }`}
                   >
-                    {t}
+                    {ETIQUETA_TAB[t]}
                   </button>
                 ))}
               </div>
@@ -286,53 +359,50 @@ function PanelRutinaActual({
       </p>
     );
   }
-  const grupos = agruparPorDia(rutina.items ?? []);
-  const dias = grupos.length;
-  const ejercicios = rutina.items?.length ?? 0;
+
+  const nivelYTipo = [NIVEL_LABEL[rutina.nivel] ?? rutina.nivel, rutina.tipo_rutina?.nombre]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
     <div>
-      <div className="mb-2 flex items-center justify-between">
-        <h2 className="text-sm font-semibold text-white/70">Rutina actual</h2>
-        <span className="text-xs text-white/40">Inicio: {formatearFecha(rutina.fecha_inicio)}</span>
-      </div>
+      <h2 className="mb-2 text-sm font-semibold text-white/70">Rutina actual</h2>
       <div className="rounded-lg bg-brand-bg p-4">
-        <div className="mb-3 flex items-start gap-2">
-          <span className="text-xl">🏋️</span>
-          <div className="min-w-0">
-            <p className="font-semibold">{rutina.nombre || "Rutina"}</p>
-            {rutina.objetivo && <p className="text-xs text-white/50">{rutina.objetivo}</p>}
+        <div className="mb-1 flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-brand-accent/50 text-brand-accent">
+              <TrendingUp size={16} />
+            </span>
+            <p className="truncate font-semibold">{rutina.nombre || "Rutina"}</p>
           </div>
+          <Pill texto={rutina.estado === "activa" ? "Activa" : "Inactiva"} tono={rutina.estado === "activa" ? "accent" : "gris"} />
         </div>
-        {dias > 0 && (
-          <div className="mb-3 flex flex-wrap gap-1.5">
-            {grupos.map((g) => (
-              <span key={g.codigo} className="rounded-full bg-brand-accent/20 px-2.5 py-0.5 text-xs text-brand-accent">
-                {g.corto}
-              </span>
-            ))}
-          </div>
-        )}
-        <ul className="mb-4 space-y-1.5 text-sm text-white/70">
-          <li>📅 {dias} día{dias === 1 ? "" : "s"} por semana</li>
-          <li>🏋 {ejercicios} ejercicio{ejercicios === 1 ? "" : "s"}</li>
-          <li>📈 Nivel {NIVEL_LABEL[rutina.nivel] ?? rutina.nivel}</li>
-          <li>
-            <Pill texto={rutina.estado === "activa" ? "Activa" : "Inactiva"} tono={rutina.estado === "activa" ? "accent" : "gris"} />
-          </li>
-        </ul>
-        <div className="space-y-2">
+        <p className="mb-4 text-xs text-white/40">Desde {formatearFecha(rutina.fecha_inicio)}</p>
+
+        <p className="mb-1.5 text-xs text-white/50">Días de entrenamiento</p>
+        <div className="mb-4">
+          <TiraDias items={rutina.items ?? []} />
+        </div>
+
+        <div className="mb-4 flex items-center justify-between text-sm">
+          <span className="text-white/50">Nivel / tipo de rutina</span>
+          <span className="font-medium">{nivelYTipo || "-"}</span>
+        </div>
+
+        <div className="flex gap-2">
           <button
             onClick={onVerCompleta}
-            className="flex w-full items-center justify-center gap-2 rounded-lg border border-brand-accent py-2.5 text-sm font-semibold text-brand-accent hover:bg-brand-accent/10"
+            className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-brand-accent py-2.5 text-sm font-semibold text-black hover:brightness-110"
           >
-            👁 Ver rutina completa ›
+            Ver rutina completa <ChevronRight size={16} />
           </button>
           <button
             onClick={onEditar}
-            className="flex w-full items-center justify-center gap-2 rounded-lg bg-white/10 py-2.5 text-sm font-semibold hover:bg-white/15"
+            aria-label="Editar rutina"
+            title="Editar rutina"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white/10 hover:bg-white/15"
           >
-            <Pencil size={14} /> Editar rutina
+            <Pencil size={14} />
           </button>
         </div>
       </div>
@@ -453,32 +523,207 @@ function PanelHistorial({ alumnoId }: { alumnoId: number }) {
     queryKey: ["seguimiento-de-alumno", alumnoId],
     queryFn: () => listarSeguimientoDeAlumno(alumnoId),
   });
-
-  if (isLoading) return <p className="text-white/50">Cargando...</p>;
-  if (!planes?.length) return <p className="text-white/50">Sin planes de seguimiento cargados.</p>;
+  // null = cerrado; { plan: null } = alta; { plan } = edición
+  const [formulario, setFormulario] = useState<{ plan: any | null } | null>(null);
 
   return (
-    <div className="space-y-4 text-sm">
-      {planes.map((plan: any) => (
-        <div key={plan.id} className="rounded-lg bg-brand-bg p-3">
-          <p className="mb-1 font-medium">{plan.objetivo}</p>
-          <p className="mb-2 text-xs text-white/50">
-            Peso actual {plan.peso_actual}kg → objetivo {plan.peso_objetivo}kg
-          </p>
-          {plan.lineas?.length ? (
-            <ul className="space-y-1 border-t border-white/10 pt-2">
-              {plan.lineas.map((l: any) => (
-                <li key={l.id} className="flex justify-between text-white/60">
-                  <span>{formatearFecha(l.fecha_actualizacion)}</span>
-                  <span>{l.peso_actualizacion}kg</span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-xs text-white/40">Sin actualizaciones registradas.</p>
-          )}
+    <div>
+      <button
+        type="button"
+        onClick={() => setFormulario({ plan: null })}
+        className="mb-3 w-full rounded-lg bg-brand-accent py-2 text-sm font-semibold text-black"
+      >
+        + Nuevo plan de seguimiento
+      </button>
+
+      {isLoading ? (
+        <p className="text-white/50">Cargando...</p>
+      ) : !planes?.length ? (
+        <p className="text-white/50">Sin planes de seguimiento cargados.</p>
+      ) : (
+        <div className="space-y-4 text-sm">
+          {planes.map((plan: any) => (
+            <div key={plan.id} className="rounded-lg bg-brand-bg p-3">
+              <div className="mb-1 flex items-start justify-between gap-2">
+                <p className="font-medium">
+                  {OBJETIVOS_SEGUIMIENTO.find((o) => o.value === plan.objetivo)?.label ?? plan.objetivo}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setFormulario({ plan })}
+                  aria-label="Editar plan de seguimiento"
+                  className="shrink-0 rounded p-1 text-white/50 hover:bg-white/10 hover:text-white"
+                >
+                  <Pencil size={14} />
+                </button>
+              </div>
+              <p className="mb-2 text-xs text-white/50">
+                Peso actual {plan.peso_actual}kg → objetivo {plan.peso_objetivo}kg
+              </p>
+              {plan.lineas?.length ? (
+                <ul className="space-y-1 border-t border-white/10 pt-2">
+                  {plan.lineas.map((l: any) => (
+                    <li key={l.id} className="flex justify-between text-white/60">
+                      <span>{formatearFecha(l.fecha_actualizacion)}</span>
+                      <span>{l.peso_actualizacion}kg</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-xs text-white/40">Sin actualizaciones registradas.</p>
+              )}
+            </div>
+          ))}
         </div>
-      ))}
+      )}
+
+      {formulario && (
+        <FormSeguimiento alumnoId={alumnoId} plan={formulario.plan} onCerrar={() => setFormulario(null)} />
+      )}
+    </div>
+  );
+}
+
+function FormSeguimiento({
+  alumnoId,
+  plan,
+  onCerrar,
+}: {
+  alumnoId: number;
+  plan: any | null;
+  onCerrar: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const editando = plan !== null;
+  const [form, setForm] = useState({
+    objetivo: plan?.objetivo ?? "perdida_peso",
+    peso_actual: plan?.peso_actual ? String(plan.peso_actual) : "",
+    peso_objetivo: plan?.peso_objetivo ? String(plan.peso_objetivo) : "",
+    fecha_inicio: plan?.fecha_inicio ?? new Date().toISOString().slice(0, 10),
+    fecha_objetivo: plan?.fecha_objetivo ?? "",
+  });
+
+  const guardar = useMutation({
+    mutationFn: () => {
+      const payload = {
+        objetivo: form.objetivo,
+        peso_actual: Number(form.peso_actual),
+        peso_objetivo: Number(form.peso_objetivo),
+        fecha_inicio: form.fecha_inicio,
+        fecha_objetivo: form.fecha_objetivo,
+      };
+      return editando
+        ? modificarSeguimientoDeAlumno(plan.id, payload)
+        : crearSeguimientoParaAlumno(alumnoId, payload);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["seguimiento-de-alumno", alumnoId] });
+      onCerrar();
+    },
+  });
+
+  const campo = "w-full rounded-lg bg-brand-bg px-3 py-2 text-sm outline-none ring-1 ring-white/10 focus:ring-brand-accent";
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          guardar.mutate();
+        }}
+        className="w-full max-w-sm space-y-3 rounded-xl bg-brand-surface p-5"
+      >
+        <header className="flex items-center justify-between">
+          <h2 className="text-lg font-bold">{editando ? "Editar plan de seguimiento" : "Nuevo plan de seguimiento"}</h2>
+          <button type="button" onClick={onCerrar} aria-label="Cerrar" className="text-white/50 hover:text-white">
+            <X size={18} />
+          </button>
+        </header>
+
+        <label className="block text-sm">
+          <span className="mb-1 block text-white/50">Objetivo</span>
+          <select
+            value={form.objetivo}
+            onChange={(e) => setForm({ ...form, objetivo: e.target.value })}
+            className={campo}
+          >
+            {OBJETIVOS_SEGUIMIENTO.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <div className="grid grid-cols-2 gap-3">
+          <label className="block text-sm">
+            <span className="mb-1 block text-white/50">Peso actual (kg)</span>
+            <input
+              type="number"
+              step="0.1"
+              required
+              value={form.peso_actual}
+              onChange={(e) => setForm({ ...form, peso_actual: e.target.value })}
+              className={campo}
+            />
+          </label>
+          <label className="block text-sm">
+            <span className="mb-1 block text-white/50">Peso objetivo (kg)</span>
+            <input
+              type="number"
+              step="0.1"
+              required
+              value={form.peso_objetivo}
+              onChange={(e) => setForm({ ...form, peso_objetivo: e.target.value })}
+              className={campo}
+            />
+          </label>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <label className="block text-sm">
+            <span className="mb-1 block text-white/50">Fecha de inicio</span>
+            <input
+              type="date"
+              required
+              value={form.fecha_inicio}
+              onChange={(e) => setForm({ ...form, fecha_inicio: e.target.value })}
+              className={campo}
+            />
+          </label>
+          <label className="block text-sm">
+            <span className="mb-1 block text-white/50">Fecha objetivo</span>
+            <input
+              type="date"
+              required
+              value={form.fecha_objetivo}
+              onChange={(e) => setForm({ ...form, fecha_objetivo: e.target.value })}
+              className={campo}
+            />
+          </label>
+        </div>
+
+        {guardar.isError && (
+          <p className="text-sm text-red-400">No se pudo guardar el plan. Revisá los datos e intentá de nuevo.</p>
+        )}
+
+        <div className="flex gap-3 pt-1">
+          <button
+            type="submit"
+            disabled={guardar.isPending}
+            className="flex-1 rounded-lg bg-brand-accent py-2.5 text-sm font-semibold text-black disabled:opacity-50"
+          >
+            {guardar.isPending ? "Guardando..." : editando ? "Guardar cambios" : "Guardar plan"}
+          </button>
+          <button
+            type="button"
+            onClick={onCerrar}
+            className="rounded-lg px-4 py-2.5 text-sm text-white/60 hover:bg-white/5"
+          >
+            Cancelar
+          </button>
+        </div>
+      </form>
     </div>
   );
 }

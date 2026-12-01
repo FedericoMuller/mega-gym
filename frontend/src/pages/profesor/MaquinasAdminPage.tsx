@@ -12,18 +12,24 @@ export function MaquinasAdminPage() {
     queryFn: listarMaquinas,
   });
   const [nombre, setNombre] = useState("");
+  const [fechaMantenimiento, setFechaMantenimiento] = useState("");
 
   const crear = useMutation({
-    mutationFn: () => crearMaquina({ nombre_maquina: nombre, estado: "activo" }),
+    mutationFn: () =>
+      crearMaquina({
+        nombre_maquina: nombre,
+        estado: "activo",
+        fecha_mantenimiento: fechaMantenimiento || null,
+      }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["admin-maquinas"] });
       setNombre("");
+      setFechaMantenimiento("");
     },
   });
 
-  const cambiarEstado = useMutation({
-    mutationFn: ({ id, estado }: { id: number; estado: string }) =>
-      modificarMaquina(id, { estado }),
+  const actualizar = useMutation({
+    mutationFn: ({ id, payload }: { id: number; payload: any }) => modificarMaquina(id, payload),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["admin-maquinas"] }),
   });
 
@@ -45,6 +51,13 @@ export function MaquinasAdminPage() {
           className="flex-1 rounded-lg bg-brand-bg px-3 py-2 outline-none ring-1 ring-white/10"
           required
         />
+        <input
+          type="date"
+          title="Fecha de mantenimiento"
+          value={fechaMantenimiento}
+          onChange={(e) => setFechaMantenimiento(e.target.value)}
+          className="rounded-lg bg-brand-bg px-3 py-2 outline-none ring-1 ring-white/10"
+        />
         <button
           type="submit"
           disabled={crear.isPending}
@@ -64,12 +77,25 @@ export function MaquinasAdminPage() {
           columnas={[
             { header: "Nombre", render: (m: any) => m.nombre_maquina },
             {
+              header: "Mantenimiento",
+              render: (m: any) => (
+                <input
+                  type="date"
+                  value={m.fecha_mantenimiento ?? ""}
+                  onChange={(e) =>
+                    actualizar.mutate({ id: m.id, payload: { fecha_mantenimiento: e.target.value || null } })
+                  }
+                  className="rounded bg-brand-bg px-2 py-1 text-sm outline-none ring-1 ring-white/10"
+                />
+              ),
+            },
+            {
               header: "Estado",
               render: (m: any) => (
                 <select
                   value={m.estado}
                   onChange={(e) =>
-                    cambiarEstado.mutate({ id: m.id, estado: e.target.value })
+                    actualizar.mutate({ id: m.id, payload: { estado: e.target.value } })
                   }
                   className="rounded bg-brand-bg px-2 py-1 text-sm outline-none ring-1 ring-white/10"
                 >

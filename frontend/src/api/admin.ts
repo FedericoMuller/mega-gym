@@ -6,6 +6,7 @@ export interface FiltrosAlumnos {
   estado?: string;
   fecha_desde?: string;
   fecha_hasta?: string;
+  profesor_asignado?: string;
   page?: number;
   page_size?: number;
 }
@@ -26,7 +27,14 @@ export async function listarAlumnos(filtros: FiltrosAlumnos = {}) {
 
 export async function obtenerStatsAlumnos() {
   const { data } = await api.get("/usuarios/stats/", { params: { rol: "alumno" } });
-  return data as { total: number; activos: number; inactivos: number; nuevos_ultima_semana: number };
+  return data as {
+    total: number;
+    activos: number;
+    inactivos: number;
+    nuevos_ultima_semana: number;
+    sin_rutina: number;
+    sin_profesor: number;
+  };
 }
 
 export async function crearAlumno(payload: any) {
@@ -104,7 +112,11 @@ export async function listarMaquinas() {
   return data.results ?? data;
 }
 
-export async function crearMaquina(payload: { nombre_maquina: string; estado: string }) {
+export async function crearMaquina(payload: {
+  nombre_maquina: string;
+  estado: string;
+  fecha_mantenimiento?: string | null;
+}) {
   const { data } = await api.post("/maquinas/", payload);
   return data;
 }
@@ -145,6 +157,13 @@ export async function listarRutinasDeAlumno(usuarioId: number) {
   return data.results ?? data;
 }
 
+// Todas las rutinas visibles por el profesor (sin filtrar por alumno), para
+// mostrar un resumen de "rutina actual" en el listado de la pantalla Rutinas.
+export async function listarTodasLasRutinas() {
+  const { data } = await api.get("/rutinas/");
+  return data.results ?? data;
+}
+
 export async function obtenerRutina(id: number) {
   const { data } = await api.get(`/rutinas/${id}/`);
   return data;
@@ -160,10 +179,20 @@ export async function modificarRutina(id: number, payload: any) {
   return data;
 }
 
-// --- Seguimiento (historial de un alumno) ---
+// --- Seguimiento (RF.5, RF.7: el profesor también puede crear/modificar el plan de un alumno) ---
 export async function listarSeguimientoDeAlumno(usuarioId: number) {
   const { data } = await api.get("/seguimiento/", { params: { usuario: usuarioId } });
   return data.results ?? data;
+}
+
+export async function crearSeguimientoParaAlumno(usuarioId: number, payload: any) {
+  const { data } = await api.post("/seguimiento/", { ...payload, usuario: usuarioId });
+  return data;
+}
+
+export async function modificarSeguimientoDeAlumno(id: number, payload: any) {
+  const { data } = await api.patch(`/seguimiento/${id}/`, payload);
+  return data;
 }
 
 // --- Socios (RF.27, RF.28) ---

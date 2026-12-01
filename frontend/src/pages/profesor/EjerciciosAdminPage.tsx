@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ExternalLink, ImagePlus, Pencil, Plus, Trash2 } from "lucide-react";
+import { ImagePlus, Pencil, PlayCircle, Plus, Trash2 } from "lucide-react";
 import {
   actualizarAccesoriosEjercicio,
   actualizarMaquinasEjercicio,
@@ -12,6 +12,7 @@ import {
   modificarEjercicio,
 } from "@/api/admin";
 import { ModalConfirmacion } from "@/components/ui/ModalConfirmacion";
+import { ModalVideo } from "@/components/ui/ModalVideo";
 import { CATEGORIAS, TIPOS, useFiltroCatalogo } from "@/components/ejercicios/catalogo";
 import {
   BarraResultados,
@@ -34,6 +35,7 @@ export function EjerciciosAdminPage() {
   // null = formulario cerrado; { ejercicio: null } = alta; { ejercicio } = edición
   const [formulario, setFormulario] = useState<{ ejercicio: any | null } | null>(null);
   const [ejercicioAEliminar, setEjercicioAEliminar] = useState<any | null>(null);
+  const [video, setVideo] = useState<{ url: string; titulo: string } | null>(null);
 
   const eliminar = useMutation({
     mutationFn: (id: number) => eliminarEjercicio(id),
@@ -89,6 +91,7 @@ export function EjerciciosAdminPage() {
                   key={e.id}
                   ejercicio={e}
                   destacada={!!f.consulta && i === 0}
+                  onVerVideo={() => setVideo({ url: e.url_ejercicio, titulo: e.nombre_ejercicio })}
                   onEditar={() => setFormulario({ ejercicio: e })}
                   onEliminar={() => {
                     eliminar.reset();
@@ -115,6 +118,8 @@ export function EjerciciosAdminPage() {
           onCancelar={() => setEjercicioAEliminar(null)}
         />
       )}
+
+      {video && <ModalVideo url={video.url} titulo={video.titulo} onCerrar={() => setVideo(null)} />}
     </div>
   );
 }
@@ -122,11 +127,13 @@ export function EjerciciosAdminPage() {
 function TarjetaEjercicio({
   ejercicio,
   destacada,
+  onVerVideo,
   onEditar,
   onEliminar,
 }: {
   ejercicio: any;
   destacada: boolean;
+  onVerVideo: () => void;
   onEditar: () => void;
   onEliminar: () => void;
 }) {
@@ -147,15 +154,14 @@ function TarjetaEjercicio({
 
       <div className="flex shrink-0 items-center gap-1">
         {ejercicio.url_ejercicio && (
-          <a
-            href={ejercicio.url_ejercicio}
-            target="_blank"
-            rel="noreferrer"
+          <button
+            type="button"
+            onClick={onVerVideo}
             title="Ver técnica"
             className="mr-1 flex items-center gap-1 text-xs text-white/50 hover:text-brand-accent"
           >
-            <span className="hidden sm:inline">Ver técnica</span> <ExternalLink size={14} />
-          </a>
+            <span className="hidden sm:inline">Ver técnica</span> <PlayCircle size={14} />
+          </button>
         )}
         <button
           type="button"

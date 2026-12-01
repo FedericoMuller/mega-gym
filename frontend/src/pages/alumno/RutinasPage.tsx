@@ -2,7 +2,13 @@ import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { Calendar, Check, ChevronDown, ChevronRight, ChevronUp, Dumbbell } from "lucide-react";
-import { alternarCompletado, listarRutinas, type Rutina, type RutinaItem } from "@/api/rutinas";
+import {
+  alternarCompletado,
+  listarRutinas,
+  type EntradaCronograma,
+  type Rutina,
+  type RutinaItem,
+} from "@/api/rutinas";
 import { Miniatura } from "@/components/ejercicios/piezas";
 import { DIAS, fechaDeHoyISO, semanaDe, type DiaConFecha } from "@/utils/dias";
 
@@ -75,6 +81,7 @@ export function RutinasPage() {
             onSeleccionar={setFechaSeleccionada}
           />
           <TarjetaProgresoSemanal rutina={rutina} diasConEjercicios={diasConEjercicios} semana={semana} />
+          {rutina.cronograma.length > 0 && <TarjetaCronograma cronograma={rutina.cronograma} />}
         </div>
       </div>
 
@@ -146,6 +153,11 @@ function TarjetaRutinaDelDia({
           <Dumbbell size={18} className="shrink-0 text-brand-accent" />
           <span className="truncate font-semibold">{rutina.nombre || "Rutina"}</span>
           <PillEstado activa={rutina.estado === "activa"} />
+          {rutina.tipo_rutina && (
+            <span className="shrink-0 rounded-full bg-sky-500/15 px-2 py-0.5 text-[11px] font-medium text-sky-300">
+              {rutina.tipo_rutina.nombre}
+            </span>
+          )}
         </div>
         {abierto ? <ChevronUp size={18} className="text-white/50" /> : <ChevronDown size={18} className="text-white/50" />}
       </button>
@@ -344,6 +356,22 @@ function TarjetaProgresoSemanal({
           </p>
         </div>
       </div>
+    </div>
+  );
+}
+
+function TarjetaCronograma({ cronograma }: { cronograma: EntradaCronograma[] }) {
+  return (
+    <div className="rounded-xl bg-brand-surface p-4">
+      <p className="mb-3 text-sm font-semibold">Cronograma</p>
+      <ul className="space-y-2">
+        {cronograma.map((c) => (
+          <li key={c.id} className="flex items-center justify-between rounded-lg bg-brand-bg px-3 py-2 text-sm">
+            <span className="font-medium">{c.dia}</span>
+            <span className="text-white/60">{c.enfoque}</span>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

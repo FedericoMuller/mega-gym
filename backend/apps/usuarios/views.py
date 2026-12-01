@@ -26,7 +26,10 @@ class PaginacionUsuarios(PageNumberPagination):
 
 
 class UsuarioViewSet(viewsets.ModelViewSet):
-    """RF.1, RF.2, RF.3, RF.4: CRUD de usuarios. Alta reservada al profesor."""
+    """
+    RF.1, RF.2, RF.3, RF.4: CRUD de usuarios. Alta reservada al profesor.
+    RF.26: el rol de un usuario solo lo puede cambiar el administrador del sistema.
+    """
     queryset = Usuario.objects.all()
     pagination_class = PaginacionUsuarios
 
@@ -63,6 +66,10 @@ class UsuarioViewSet(viewsets.ModelViewSet):
                 | Q(dni__icontains=busqueda)
             )
 
+        profesor_asignado = params.get("profesor_asignado")
+        if profesor_asignado:
+            qs = qs.filter(profesor_asignado_id=profesor_asignado)
+
         fecha_desde = params.get("fecha_desde")
         if fecha_desde:
             qs = qs.filter(date_joined__date__gte=fecha_desde)
@@ -84,6 +91,8 @@ class UsuarioViewSet(viewsets.ModelViewSet):
             "activos": base.filter(estado=EstadoUsuario.ACTIVO).count(),
             "inactivos": base.filter(estado=EstadoUsuario.INACTIVO).count(),
             "nuevos_ultima_semana": base.filter(date_joined__gte=hace_una_semana).count(),
+            "sin_rutina": base.filter(rutinas__isnull=True).distinct().count(),
+            "sin_profesor": base.filter(profesor_asignado__isnull=True).count(),
         })
 
     def create(self, request, *args, **kwargs):
@@ -98,6 +107,11 @@ class UsuarioViewSet(viewsets.ModelViewSet):
         if not request.user.es_profesor:
             # RF.3: se ignora cualquier campo fuera de lo autoeditable por el alumno.
             data = {k: v for k, v in request.data.items() if k in CAMPOS_AUTOEDITABLES_ALUMNO}
+        elif "rol" in data and not request.user.is_superuser:
+            # RF.26: solo el administrador del sistema puede cambiar el rol de un usuario.
+            raise PermissionDenied(
+                "Solo el administrador del sistema puede modificar el rol de un usuario."
+            )
         partial = kwargs.pop("partial", False)
         instance = self.get_object()
         serializer = self.get_serializer(instance, data=data, partial=partial)

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Dumbbell, ExternalLink, Pencil, Trash2, X } from "lucide-react";
+import { Dumbbell, Pencil, PlayCircle, Trash2, X } from "lucide-react";
 import { crearCronograma, eliminarCronograma, listarCronograma } from "@/api/admin";
 import {
   CATEGORIAS,
@@ -10,6 +10,7 @@ import {
   etiqueta,
 } from "@/components/ejercicios/catalogo";
 import { Miniatura } from "@/components/ejercicios/piezas";
+import { ModalVideo } from "@/components/ui/ModalVideo";
 import { agruparPorDia } from "@/utils/dias";
 import { NIVEL_LABEL, formatearFecha } from "@/utils/formato";
 
@@ -24,6 +25,7 @@ export function DetalleRutinaModal({ rutina, alumnoNombre, onCerrar, onEditar }:
   const grupos = agruparPorDia(rutina.items ?? []);
   const [codigoDia, setCodigoDia] = useState<string>(grupos[0]?.codigo ?? "");
   const grupo = grupos.find((g) => g.codigo === codigoDia) ?? grupos[0];
+  const [video, setVideo] = useState<{ url: string; titulo: string } | null>(null);
 
   useEffect(() => {
     const alTeclear = (e: KeyboardEvent) => e.key === "Escape" && onCerrar();
@@ -163,14 +165,13 @@ export function DetalleRutinaModal({ rutina, alumnoNombre, onCerrar, onEditar }:
                             </span>
                           ))}
                           {e.url_ejercicio && (
-                            <a
-                              href={e.url_ejercicio}
-                              target="_blank"
-                              rel="noreferrer"
+                            <button
+                              type="button"
+                              onClick={() => setVideo({ url: e.url_ejercicio, titulo: e.nombre_ejercicio })}
                               className="ml-1 flex items-center gap-1 text-[11px] text-white/50 hover:text-brand-accent"
                             >
-                              Ver técnica <ExternalLink size={12} />
-                            </a>
+                              Ver técnica <PlayCircle size={12} />
+                            </button>
                           )}
                         </div>
                       </div>
@@ -213,6 +214,8 @@ export function DetalleRutinaModal({ rutina, alumnoNombre, onCerrar, onEditar }:
           </div>
         </footer>
       </div>
+
+      {video && <ModalVideo url={video.url} titulo={video.titulo} onCerrar={() => setVideo(null)} />}
     </div>
   );
 }
