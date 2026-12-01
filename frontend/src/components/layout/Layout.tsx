@@ -19,36 +19,56 @@ interface ItemNav {
   icono: LucideIcon;
 }
 
-const navAlumno: ItemNav[] = [
-  { to: "/rutinas", label: "Rutinas", icono: ClipboardList },
-  { to: "/seguimiento", label: "Seguimiento", icono: TrendingUp },
-  { to: "/perfil", label: "Perfil", icono: User },
+interface SeccionNav {
+  titulo: string | null;
+  items: ItemNav[];
+}
+
+const seccionesAlumno: SeccionNav[] = [
+  {
+    titulo: null,
+    items: [
+      { to: "/rutinas", label: "Rutinas", icono: ClipboardList },
+      { to: "/seguimiento", label: "Seguimiento", icono: TrendingUp },
+      { to: "/perfil", label: "Perfil", icono: User },
+    ],
+  },
 ];
 
-// Ítems base que ve cualquier profesor
-const navProfesorBase: ItemNav[] = [
+// Ítems de gestión que ve cualquier profesor; "Profesores" se suma aparte, solo para el super admin.
+const itemsGestion: ItemNav[] = [
   { to: "/admin/alumnos", label: "Alumnos", icono: Users },
+  { to: "/admin/socios", label: "Socios", icono: CreditCard },
+];
+const itemProfesores: ItemNav = { to: "/admin/profesores", label: "Profesores", icono: ShieldCheck };
+
+const itemsEntrenamiento: ItemNav[] = [
   { to: "/admin/rutinas", label: "Rutinas", icono: ClipboardList },
   { to: "/admin/ejercicios", label: "Ejercicios", icono: Dumbbell },
   { to: "/admin/maquinas", label: "Máquinas", icono: Settings },
-  { to: "/admin/socios", label: "Socios", icono: CreditCard },
-  { to: "/perfil", label: "Perfil", icono: User },
 ];
 
-// Ítem extra que solo ve el super admin
-const itemProfesores: ItemNav = { to: "/admin/profesores", label: "Profesores", icono: ShieldCheck };
+function rolLabel(usuario: { rol: string; is_superuser: boolean }) {
+  if (usuario.is_superuser) return "Administrador";
+  return usuario.rol === "profesor" ? "Profesor" : "Alumno";
+}
+
+function inicialesUsuario(usuario: { first_name: string; apellido: string }) {
+  return `${usuario.first_name?.[0] ?? ""}${usuario.apellido?.[0] ?? ""}`.toUpperCase() || "?";
+}
 
 export function Layout() {
   const { usuario, salir } = useAuth();
 
-  let items: ItemNav[];
-  if (usuario?.rol === "profesor") {
-    items = usuario.is_superuser
-      ? [...navProfesorBase, itemProfesores] // super admin: base + "Profesores"
-      : navProfesorBase;                      // profesor común: solo base
-  } else {
-    items = navAlumno;
-  }
+  const secciones: SeccionNav[] =
+    usuario?.rol === "profesor"
+      ? [
+          { titulo: "Gestión", items: usuario.is_superuser ? [...itemsGestion, itemProfesores] : itemsGestion },
+          { titulo: "Entrenamiento", items: itemsEntrenamiento },
+          { titulo: null, items: [{ to: "/perfil", label: "Perfil", icono: User }] },
+        ]
+      : seccionesAlumno;
+  const items = secciones.flatMap((s) => s.items);
 
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
@@ -58,33 +78,58 @@ export function Layout() {
           <img src="/icons/icon-192.png" alt="" className="h-12 w-12 rounded-lg" />
           <span className="whitespace-nowrap text-[27px] font-bold leading-none">Mega Gym</span>
         </div>
-        <nav className="flex flex-col gap-[5px]">
-          {items.map((item) => {
-            const Icono = item.icono;
-            return (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                className={({ isActive }) =>
-                  `flex items-center gap-[15px] rounded-lg border px-[15px] py-[10px] text-[17.5px] transition-colors ${
-                    isActive
-                      ? "border-brand-accent/60 bg-brand-accent/10 font-medium text-brand-accent"
-                      : "border-transparent text-white/70 hover:bg-white/5"
-                  }`
-                }
-              >
-                <Icono size={22} />
-                {item.label}
-              </NavLink>
-            );
-          })}
+        <nav className="flex flex-col gap-4 overflow-y-auto">
+          {secciones.map((seccion, i) => (
+            <div key={seccion.titulo ?? i} className="flex flex-col gap-[5px]">
+              {seccion.titulo && (
+                <span className="px-[15px] text-xs font-semibold tracking-wide text-white/40">
+                  {seccion.titulo.toUpperCase()}
+                </span>
+              )}
+              {seccion.items.map((item) => {
+                const Icono = item.icono;
+                return (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    className={({ isActive }) =>
+                      `flex items-center gap-[15px] rounded-lg border px-[15px] py-[10px] text-[17.5px] transition-colors ${
+                        isActive
+                          ? "border-brand-accent/60 bg-brand-accent/10 font-medium text-brand-accent"
+                          : "border-transparent text-white/70 hover:bg-white/5"
+                      }`
+                    }
+                  >
+                    <Icono size={22} />
+                    {item.label}
+                  </NavLink>
+                );
+              })}
+            </div>
+          ))}
         </nav>
-        <button
-          onClick={salir}
-          className="mt-auto rounded-lg px-[15px] py-[10px] text-left text-[17.5px] text-white/50 hover:bg-white/5"
-        >
-          Cerrar sesión
-        </button>
+
+        {usuario && (
+          <div className="mt-auto flex items-center gap-2.5 border-t border-white/10 pt-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-accent/20 text-xs font-semibold text-brand-accent">
+              {inicialesUsuario(usuario)}
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-semibold">
+                {usuario.first_name} {usuario.apellido}
+              </p>
+              <p className="truncate text-xs text-white/50">{rolLabel(usuario)}</p>
+            </div>
+            <button
+              onClick={salir}
+              aria-label="Cerrar sesión"
+              title="Cerrar sesión"
+              className="shrink-0 rounded-lg p-2 text-white/50 hover:bg-white/5 hover:text-white"
+            >
+              <LogOut size={18} />
+            </button>
+          </div>
+        )}
       </aside>
 
       {/* Header mobile */}

@@ -18,3 +18,9 @@ export async function crearComentario(comentario: string) {
   const { data } = await api.post("/usuarios/comentarios/", { comentario });
   return data as Comentario;
 }
+
+// RF.25: el alumno puede modificar un comentario ya creado.
+export async function modificarComentario(id: number, comentario: string) {
+  const { data } = await api.patch(`/usuarios/comentarios/${id}/`, { comentario });
+  return data as Comentario;
+}

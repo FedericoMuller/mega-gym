@@ -1,19 +1,13 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Pencil } from "lucide-react";
 import {
   crearSeguimiento,
   listarSeguimiento,
   modificarSeguimiento,
 } from "@/api/seguimiento";
-import { crearComentario, listarComentarios } from "@/api/comentarios";
-import { formatearFecha } from "@/utils/formato";
-
-const OBJETIVOS = [
-  { value: "perdida_peso", label: "Pérdida de peso" },
-  { value: "incremento_muscular", label: "Incremento muscular" },
-  { value: "recomposicion_corporal", label: "Recomposición corporal" },
-  { value: "mantenimiento", label: "Mantenimiento" },
-];
+import { crearComentario, listarComentarios, modificarComentario, type Comentario } from "@/api/comentarios";
+import { OBJETIVOS_SEGUIMIENTO, formatearFecha } from "@/utils/formato";
 
 export function SeguimientoPage() {
   const queryClient = useQueryClient();
@@ -70,7 +64,7 @@ export function SeguimientoPage() {
           onChange={(e) => setForm({ ...form, objetivo: e.target.value })}
           className="w-full rounded-lg bg-brand-surface px-4 py-3 outline-none"
         >
-          {OBJETIVOS.map((o) => (
+          {OBJETIVOS_SEGUIMIENTO.map((o) => (
             <option key={o.value} value={o.value}>
               {o.label}
             </option>
@@ -173,13 +167,76 @@ function PanelComentarios() {
       ) : (
         <ul className="space-y-2">
           {comentarios.map((c) => (
-            <li key={c.id} className="rounded-lg bg-brand-surface p-3 text-sm">
-              <p className="mb-1 text-white/50">{formatearFecha(c.fecha)}</p>
-              <p>{c.comentario}</p>
-            </li>
+            <ItemComentario key={c.id} comentario={c} />
           ))}
         </ul>
       )}
     </div>
+  );
+}
+
+function ItemComentario({ comentario }: { comentario: Comentario }) {
+  const queryClient = useQueryClient();
+  const [editando, setEditando] = useState(false);
+  const [texto, setTexto] = useState(comentario.comentario);
+
+  const guardar = useMutation({
+    mutationFn: () => modificarComentario(comentario.id, texto.trim()),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["mis-comentarios"] });
+      setEditando(false);
+    },
+  });
+
+  if (editando) {
+    return (
+      <li className="rounded-lg bg-brand-surface p-3 text-sm">
+        <p className="mb-1 text-white/50">{formatearFecha(comentario.fecha)}</p>
+        <textarea
+          value={texto}
+          onChange={(e) => setTexto(e.target.value)}
+          rows={2}
+          autoFocus
+          className="mb-2 w-full resize-none rounded-lg bg-brand-bg px-3 py-2 text-sm outline-none ring-1 ring-white/10 focus:ring-brand-accent"
+        />
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={() => texto.trim() && guardar.mutate()}
+            disabled={guardar.isPending}
+            className="rounded-lg bg-brand-accent px-3 py-1.5 text-xs font-semibold text-black disabled:opacity-50"
+          >
+            {guardar.isPending ? "Guardando..." : "Guardar"}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setTexto(comentario.comentario);
+              setEditando(false);
+            }}
+            className="rounded-lg px-3 py-1.5 text-xs text-white/60 hover:bg-white/5"
+          >
+            Cancelar
+          </button>
+        </div>
+      </li>
+    );
+  }
+
+  return (
+    <li className="group flex items-start justify-between gap-2 rounded-lg bg-brand-surface p-3 text-sm">
+      <div className="min-w-0">
+        <p className="mb-1 text-white/50">{formatearFecha(comentario.fecha)}</p>
+        <p>{comentario.comentario}</p>
+      </div>
+      <button
+        type="button"
+        onClick={() => setEditando(true)}
+        aria-label="Editar comentario"
+        className="shrink-0 rounded p-1 text-white/40 opacity-0 transition-opacity hover:bg-white/10 hover:text-white group-hover:opacity-100"
+      >
+        <Pencil size={14} />
+      </button>
+    </li>
   );
 }

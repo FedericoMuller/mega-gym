@@ -23,6 +23,12 @@ export interface RutinaItem {
   completados: string[]; // fechas (ISO) en las que el alumno lo marcó como realizado
 }
 
+export interface EntradaCronograma {
+  id: number;
+  dia: string;
+  enfoque: string;
+}
+
 export interface Rutina {
   id: number;
   usuario: number;
@@ -32,6 +38,8 @@ export interface Rutina {
   nivel: string;
   estado: string;
   items: RutinaItem[];
+  tipo_rutina: { id: number; nombre: string } | null;
+  cronograma: EntradaCronograma[];
 }
 
 // RF.13: visualizar rutina (filtrado por usuario en el backend según el rol)

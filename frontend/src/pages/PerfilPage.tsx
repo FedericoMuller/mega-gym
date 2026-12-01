@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/context/AuthContext";
-import { descargarCertificadoSocio } from "@/api/socios";
+import { descargarCertificadoSocio, obtenerMiSocio } from "@/api/socios";
 import { ModalMensaje } from "@/components/ui/ModalMensaje";
 
 function formatearFecha(fecha: string | null) {
@@ -23,6 +24,12 @@ export function PerfilPage() {
     first_name: usuario?.first_name ?? "",
     apellido: usuario?.apellido ?? "",
     fecha_nacimiento: usuario?.fecha_nacimiento ?? "",
+  });
+
+  const { data: socio } = useQuery({
+    queryKey: ["mi-socio"],
+    queryFn: obtenerMiSocio,
+    enabled: usuario?.rol === "alumno",
   });
 
   if (!usuario) return null;
@@ -166,6 +173,22 @@ export function PerfilPage() {
           <div className="rounded-lg bg-brand-surface px-4 py-3">
             {formatearFecha(usuario.fecha_nacimiento)}
           </div>
+          {usuario.rol === "alumno" && (
+            <div className="flex items-center justify-between rounded-lg bg-brand-surface px-4 py-3">
+              <span className="text-white/50">Estado de socio</span>
+              <span
+                className={
+                  socio?.estado === "activo"
+                    ? "font-semibold text-brand-accent"
+                    : socio
+                    ? "font-semibold text-white/50"
+                    : "text-white/40"
+                }
+              >
+                {socio?.estado === "activo" ? "Activo" : socio ? "Inactivo" : "No registrado"}
+              </span>
+            </div>
+          )}
         </div>
       )}
 

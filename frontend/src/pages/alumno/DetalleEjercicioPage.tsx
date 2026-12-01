@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { Check } from "lucide-react";
 import { alternarCompletado, type RutinaItem } from "@/api/rutinas";
+import { ModalVideo } from "@/components/ui/ModalVideo";
 
 interface EstadoNavegacion {
   item: RutinaItem;
@@ -15,6 +16,7 @@ export function DetalleEjercicioPage() {
   const queryClient = useQueryClient();
   const { id } = useParams();
   const [completado, setCompletado] = useState(() => state?.item.completados.includes(state.fecha) ?? false);
+  const [verVideo, setVerVideo] = useState(false);
 
   const alternar = useMutation({
     mutationFn: () => alternarCompletado(state!.item.id, state!.fecha),
@@ -53,14 +55,13 @@ export function DetalleEjercicioPage() {
       </div>
 
       {ejercicio.url_ejercicio && (
-        <a
-          href={ejercicio.url_ejercicio}
-          target="_blank"
-          rel="noreferrer"
+        <button
+          type="button"
+          onClick={() => setVerVideo(true)}
           className="mb-4 block text-brand-accent underline"
         >
           Ver cómo realizar este ejercicio
-        </a>
+        </button>
       )}
 
       <div className="space-y-2 rounded-xl bg-brand-surface p-4">
@@ -86,6 +87,14 @@ export function DetalleEjercicioPage() {
         {completado && <Check size={18} strokeWidth={3} />}
         {completado ? "Realizado" : "Marcar como realizado"}
       </button>
+
+      {verVideo && ejercicio.url_ejercicio && (
+        <ModalVideo
+          url={ejercicio.url_ejercicio}
+          titulo={ejercicio.nombre_ejercicio}
+          onCerrar={() => setVerVideo(false)}
+        />
+      )}
     </div>
   );
 }

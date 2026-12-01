@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Pencil } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { ArrowUpDown, Pencil } from "lucide-react";
 import {
   crearAlumno,
   listarAlumnos,
@@ -8,6 +9,7 @@ import {
   modificarUsuario,
   obtenerStatsAlumnos,
 } from "@/api/admin";
+import { useAuth } from "@/context/AuthContext";
 
 const PAGE_SIZE = 12;
 
@@ -36,10 +38,12 @@ function formatearFecha(fecha: string | null) {
 
 export function AlumnosAdminPage() {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
 
   const [busquedaInput, setBusquedaInput] = useState("");
   const [busqueda, setBusqueda] = useState("");
   const [estadoFiltro, setEstadoFiltro] = useState("");
+  const [profesorFiltro, setProfesorFiltro] = useState("");
   const [pagina, setPagina] = useState(1);
 
   // debounce de la búsqueda para no disparar un request por tecla
@@ -54,6 +58,7 @@ export function AlumnosAdminPage() {
   const filtros = {
     search: busqueda || undefined,
     estado: estadoFiltro || undefined,
+    profesor_asignado: profesorFiltro || undefined,
     page: pagina,
   };
 
@@ -72,6 +77,10 @@ export function AlumnosAdminPage() {
     queryFn: listarProfesores,
   });
 
+  function irAAsignarRutina(alumnoId: number) {
+    navigate(`/admin/rutinas?alumno=${alumnoId}&nueva=1`);
+  }
+
   // null = cerrado; { alumno: null } = alta; { alumno } = edición
   const [formulario, setFormulario] = useState<{ alumno: any | null } | null>(null);
 
@@ -88,15 +97,10 @@ export function AlumnosAdminPage() {
 
   return (
     <div>
-      {/* Breadcrumb */}
-      <div className="mb-3 text-xs text-white/40">
-        Inicio <span className="mx-1">›</span> <span className="text-white/70">Alumnos</span>
-      </div>
-
       <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">Alumnos</h1>
-          <p className="text-sm text-white/50">Gestioná los alumnos y su información.</p>
+          <p className="text-sm text-white/50">Gestioná los alumnos, sus rutinas y profesores.</p>
         </div>
         <button
           onClick={() => setFormulario({ alumno: null })}
@@ -107,20 +111,30 @@ export function AlumnosAdminPage() {
       </div>
 
       {/* Stat cards */}
-      <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <TarjetaStat
-          icono="🟢"
-          iconoBg="bg-brand-accent/20"
-          titulo="Alumnos activos"
+          color="bg-brand-accent"
+          titulo="Activos"
           valor={stats?.activos ?? "-"}
-          detalle={stats ? `de ${stats.total} registrados` : ""}
+          detalle={stats ? `de ${stats.total}` : ""}
         />
         <TarjetaStat
-          icono="⚪"
-          iconoBg="bg-white/10"
-          titulo="Alumnos inactivos"
+          color="bg-orange-400"
+          titulo="Sin rutina"
+          valor={stats?.sin_rutina ?? "-"}
+          detalle="para asignar"
+        />
+        <TarjetaStat
+          color="bg-sky-400"
+          titulo="Sin profesor"
+          valor={stats?.sin_profesor ?? "-"}
+          detalle="para asignar"
+        />
+        <TarjetaStat
+          color="bg-white/40"
+          titulo="Inactivos"
           valor={stats?.inactivos ?? "-"}
-          detalle={stats ? `de ${stats.total} registrados` : ""}
+          detalle="dados de baja"
         />
       </div>
 
@@ -133,6 +147,21 @@ export function AlumnosAdminPage() {
           placeholder="Buscar por nombre o DNI..."
           className="min-w-[220px] flex-1 rounded-lg bg-brand-surface px-3 py-2 text-sm outline-none ring-1 ring-white/10 focus:ring-brand-accent"
         />
+        <select
+          value={profesorFiltro}
+          onChange={(e) => {
+            setProfesorFiltro(e.target.value);
+            setPagina(1);
+          }}
+          className="rounded-lg bg-brand-surface px-3 py-2 text-sm outline-none ring-1 ring-white/10"
+        >
+          <option value="">Profesor: Todos</option>
+          {(profesores ?? []).map((p: any) => (
+            <option key={p.id} value={p.id}>
+              {p.first_name} {p.apellido}
+            </option>
+          ))}
+        </select>
         <select
           value={estadoFiltro}
           onChange={(e) => {
@@ -156,22 +185,20 @@ export function AlumnosAdminPage() {
         ) : (
           <table className="w-full min-w-[760px] table-fixed text-left text-sm">
             <colgroup>
-              <col className="w-[23%]" />
-              <col className="w-[13%]" />
-              <col className="w-[14%]" />
-              <col className="w-[12%]" />
-              <col className="w-[12%]" />
-              <col className="w-[18%]" />
+              <col className="w-[26%]" />
+              <col className="w-[16%]" />
+              <col className="w-[38%]" />
               <col className="w-[8%]" />
             </colgroup>
             <thead>
               <tr className="border-b border-white/10 text-white/50">
-                <th className="px-4 py-3 font-medium">Alumno</th>
-                <th className="px-4 py-3 font-medium">DNI</th>
+                <th className="px-4 py-3 font-medium">
+                  <span className="inline-flex items-center gap-1">
+                    Alumno <ArrowUpDown size={12} />
+                  </span>
+                </th>
                 <th className="px-4 py-3 font-medium">F. nacimiento</th>
-                <th className="px-4 py-3 font-medium">Estado</th>
-                <th className="px-4 py-3 font-medium">Rutina</th>
-                <th className="px-4 py-3 font-medium">Profesor</th>
+                <th className="px-4 py-3 font-medium">Rutina y profesor</th>
                 <th className="px-4 py-3 font-medium"></th>
               </tr>
             </thead>
@@ -180,31 +207,43 @@ export function AlumnosAdminPage() {
                 <tr key={a.id} className="border-b border-white/5 hover:bg-white/5">
                   <td className="px-4 py-3 align-middle">
                     <div className="flex items-center gap-2">
-                      <div
-                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${colorAvatar(a.id)}`}
-                      >
-                        {iniciales(a.first_name, a.apellido)}
+                      <div className="relative shrink-0">
+                        <div
+                          className={`flex h-8 w-8 items-center justify-center rounded-full text-xs font-semibold ${colorAvatar(a.id)}`}
+                        >
+                          {iniciales(a.first_name, a.apellido)}
+                        </div>
+                        <span
+                          title={a.estado === "activo" ? "Activo" : "Inactivo"}
+                          className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-brand-surface ${
+                            a.estado === "activo" ? "bg-brand-accent" : "bg-white/30"
+                          }`}
+                        />
                       </div>
-                      <span className="truncate">
-                        {a.first_name} {a.apellido}
-                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate font-medium">
+                          {a.first_name} {a.apellido}
+                        </p>
+                        <p className="truncate text-xs text-white/40">DNI {a.dni}</p>
+                      </div>
                     </div>
                   </td>
-                  <td className="px-4 py-3 align-middle text-white/70">{a.dni}</td>
                   <td className="px-4 py-3 align-middle text-white/70">{formatearFecha(a.fecha_nacimiento)}</td>
                   <td className="px-4 py-3 align-middle">
-                    <Pill
-                      texto={a.estado === "activo" ? "Activo" : "Inactivo"}
-                      tono={a.estado === "activo" ? "accent" : "gris"}
-                    />
-                  </td>
-                  <td className="px-4 py-3 align-middle">
-                    <Pill texto={a.tiene_rutina ? "Asignada" : "Sin rutina"} tono={a.tiene_rutina ? "accent" : "gris"} />
-                  </td>
-                  <td className="px-4 py-3 align-middle text-white/70">
-                    <span className={`truncate ${a.profesor_asignado_nombre ? "" : "text-white/35"}`}>
-                      {a.profesor_asignado_nombre ?? "Sin asignar"}
-                    </span>
+                    {a.tiene_rutina ? (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Pill texto="Rutina asignada" tono="accent" />
+                        <span className="truncate text-white/70">{a.profesor_asignado_nombre ?? "Sin asignar"}</span>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => irAAsignarRutina(a.id)}
+                        className="rounded-lg border border-dashed border-white/20 px-3 py-1.5 text-xs text-white/60 hover:border-brand-accent/50 hover:text-brand-accent"
+                      >
+                        + Asignar rutina y profesor
+                      </button>
+                    )}
                   </td>
                   <td className="px-4 py-3 align-middle">
                     <button
@@ -287,6 +326,7 @@ function FormAlumno({
   onGuardado: () => void;
 }) {
   const editando = alumno !== null;
+  const { usuario } = useAuth();
   const [form, setForm] = useState({
     username: alumno?.username ?? "",
     password: "",
@@ -296,6 +336,7 @@ function FormAlumno({
     fecha_nacimiento: alumno?.fecha_nacimiento ?? "",
     email: alumno?.email ?? "",
     estado: alumno?.estado ?? "activo",
+    rol: alumno?.rol ?? "alumno",
     profesor_asignado: alumno?.profesor_asignado ? String(alumno.profesor_asignado) : "",
   });
 
@@ -303,8 +344,15 @@ function FormAlumno({
     mutationFn: () => {
       const profesor_asignado = form.profesor_asignado || null;
       if (editando) {
-        const { username, password, ...datos } = form;
-        return modificarUsuario(alumno.id, { ...datos, profesor_asignado });
+        const { username, password, rol, ...datos } = form;
+        // RF.26: el campo rol solo se manda si quien edita es el administrador del
+        // sistema; de lo contrario ni se envía, para no disparar el 403 del backend
+        // por un campo que el profesor común ni siquiera intentó cambiar.
+        return modificarUsuario(alumno.id, {
+          ...datos,
+          profesor_asignado,
+          ...(usuario?.is_superuser ? { rol } : {}),
+        });
       }
       return crearAlumno({ ...form, profesor_asignado });
     },
@@ -376,6 +424,20 @@ function FormAlumno({
           />
         </div>
 
+        {editando && usuario?.is_superuser && (
+          <label className="block text-sm">
+            <span className="mb-1 block text-white/50">Rol (solo administrador)</span>
+            <select
+              value={form.rol}
+              onChange={(e) => setForm({ ...form, rol: e.target.value })}
+              className={campo}
+            >
+              <option value="alumno">Alumno</option>
+              <option value="profesor">Profesor</option>
+            </select>
+          </label>
+        )}
+
         {guardar.isError && (
           <p className="text-sm text-red-400">No se pudo guardar el alumno. Revisá los datos e intentá de nuevo.</p>
         )}
@@ -402,28 +464,24 @@ function FormAlumno({
 }
 
 function TarjetaStat({
-  icono,
-  iconoBg,
+  color,
   titulo,
   valor,
   detalle,
 }: {
-  icono: string;
-  iconoBg: string;
+  color: string;
   titulo: string;
   valor: number | string;
   detalle: string;
 }) {
   return (
-    <div className="flex items-center gap-3 rounded-xl bg-brand-surface p-4">
-      <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${iconoBg}`}>
-        <span>{icono}</span>
-      </div>
-      <div>
-        <p className="text-xs text-white/50">{titulo}</p>
-        <p className="text-xl font-bold">{valor}</p>
-        <p className="text-xs text-white/40">{detalle}</p>
-      </div>
+    <div className="rounded-xl bg-brand-surface p-4">
+      <p className="mb-1.5 flex items-center gap-1.5 text-sm text-white/60">
+        <span className={`h-2 w-2 rounded-full ${color}`} />
+        {titulo}
+      </p>
+      <p className="text-2xl font-bold">{valor}</p>
+      <p className="text-xs text-white/40">{detalle}</p>
     </div>
   );
 }
