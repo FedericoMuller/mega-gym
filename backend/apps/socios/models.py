@@ -1,5 +1,6 @@
 from django.db import models
 from django.conf import settings
+from django.utils import timezone
 
 
 class EstadoSocio(models.TextChoices):
@@ -49,3 +50,16 @@ class Socio(models.Model):
 
     def __str__(self):
         return f"{self.nombre} {self.apellido} - {self.dni}"
+
+    @property
+    def membresia_vencida(self):
+        return self.fecha_vencimiento < timezone.localdate()
+
+    @property
+    def esta_vigente(self):
+        """
+        RF.28, RF.30: el socio está al día si su estado es Activo Y la membresía no
+        venció. Se calcula al momento de usarlo: no modifica el estado guardado, que
+        sigue siendo decisión del profesor (puede haber un pago pendiente de acreditar).
+        """
+        return self.estado == EstadoSocio.ACTIVO and not self.membresia_vencida
