@@ -1,6 +1,9 @@
 from django.contrib.auth import get_user_model
 from rest_framework import viewsets
+from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
+
+from apps.usuarios.models import RolUsuario
 from .models import Seguimiento, LineaSeguimiento
 from .serializers import SeguimientoSerializer, LineaSeguimientoSerializer
 
@@ -28,10 +31,23 @@ class SeguimientoViewSet(viewsets.ModelViewSet):
     def perform_create(self, serializer):
         # Si es alumno, el plan se asocia a sí mismo (RF.5)
         if self.request.user.es_profesor:
-            usuario = Usuario.objects.get(pk=self.request.data.get("usuario"))
+            usuario = self._alumno_del_request()  # RF.7: el profesor indica el alumno
         else:
             usuario = self.request.user
         serializer.save(usuario=usuario)
+
+    def _alumno_del_request(self):
+        """
+        CU02 - Flujo de excepción 1: si el profesor intenta gestionar un usuario que no
+        existe (o no es alumno), se informa el error en vez de fallar con un 500.
+        """
+        usuario_id = self.request.data.get("usuario")
+        if not usuario_id:
+            raise ValidationError({"usuario": "Indicá el alumno al que pertenece el plan."})
+        try:
+            return Usuario.objects.get(pk=usuario_id, rol=RolUsuario.ALUMNO)
+        except (Usuario.DoesNotExist, ValueError, TypeError):
+            raise ValidationError({"usuario": "El usuario no está registrado como alumno en el sistema."})
 
 
 class LineaSeguimientoViewSet(viewsets.ModelViewSet):
