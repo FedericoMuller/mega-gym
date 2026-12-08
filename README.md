@@ -105,6 +105,7 @@ pip install -r requirements.txt
 | `psycopg2-binary` | Driver de conexión a PostgreSQL |
 | `python-decouple` | Manejo de variables de entorno (`.env`) |
 | `reportlab` | Generación del certificado de socio en PDF (RF.31) |
+| `Pillow` | Manejo de imágenes: lo exige el `ImageField` de las imágenes de ejercicios (RF.8) |
 
 ### 2.3. Configurar variables de entorno
 
