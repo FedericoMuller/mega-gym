@@ -29,9 +29,15 @@ class UsuarioViewSet(viewsets.ModelViewSet):
     """
     RF.1, RF.2, RF.3, RF.4: CRUD de usuarios. Alta reservada al profesor.
     RF.26: el rol de un usuario solo lo puede cambiar el administrador del sistema.
+    RNF.4: un profesor gestiona alumnos y su propio perfil; a los demás profesores
+    (y al administrador) solo los modifica el administrador del sistema.
     """
     queryset = Usuario.objects.all()
     pagination_class = PaginacionUsuarios
+    # RF.1/RF.2: no hay baja física de usuarios. La baja es lógica (estado = Inactivo),
+    # así se conserva el historial del alumno (rutinas, seguimiento, comentarios, socio)
+    # y no se puede borrar por error a un profesor o al administrador. DELETE -> 405.
+    http_method_names = ["get", "post", "put", "patch", "head", "options"]
 
     def get_serializer_class(self):
         if self.action == "create":
@@ -39,7 +45,7 @@ class UsuarioViewSet(viewsets.ModelViewSet):
         return UsuarioSerializer
 
     def get_permissions(self):
-        if self.action in ["create", "destroy", "list", "stats"]:
+        if self.action in ["create", "list", "stats"]:
             return [EsProfesor()]
         if self.action in ["retrieve", "update", "partial_update"]:
             # RF.3: el profesor ve/modifica cualquier usuario; el alumno solo el propio.
@@ -104,16 +110,13 @@ class UsuarioViewSet(viewsets.ModelViewSet):
 
     def update(self, request, *args, **kwargs):
         data = request.data
+        instance = self.get_object()
         if not request.user.es_profesor:
             # RF.3: se ignora cualquier campo fuera de lo autoeditable por el alumno.
             data = {k: v for k, v in request.data.items() if k in CAMPOS_AUTOEDITABLES_ALUMNO}
-        elif "rol" in data and not request.user.is_superuser:
-            # RF.26: solo el administrador del sistema puede cambiar el rol de un usuario.
-            raise PermissionDenied(
-                "Solo el administrador del sistema puede modificar el rol de un usuario."
-            )
+        else:
+            self._validar_edicion_de_profesor(request.user, instance, data)
         partial = kwargs.pop("partial", False)
-        instance = self.get_object()
         serializer = self.get_serializer(instance, data=data, partial=partial)
         serializer.is_valid(raise_exception=True)
         self.perform_update(serializer)
@@ -122,6 +125,22 @@ class UsuarioViewSet(viewsets.ModelViewSet):
     def partial_update(self, request, *args, **kwargs):
         kwargs["partial"] = True
         return self.update(request, *args, **kwargs)
+
+    @staticmethod
+    def _validar_edicion_de_profesor(editor, instance, data):
+        """Reglas de negocio de la edición hecha por un profesor (el admin no tiene límites)."""
+        if editor.is_superuser:
+            return
+        if "rol" in data:
+            # RF.26: solo el administrador del sistema puede cambiar el rol de un usuario.
+            raise PermissionDenied(
+                "Solo el administrador del sistema puede modificar el rol de un usuario."
+            )
+        if instance.pk != editor.pk and (instance.es_profesor or instance.is_superuser):
+            # RNF.4: evita que un profesor desactive (o modifique) a otro profesor o al admin.
+            raise PermissionDenied(
+                "Solo el administrador del sistema puede modificar a otros profesores."
+            )
 
 
 class ComentarioViewSet(viewsets.ModelViewSet):
