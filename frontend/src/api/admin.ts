@@ -149,6 +149,12 @@ export async function crearCronograma(payload: { rutina: number; dia: string; en
   return data;
 }
 
+// RF.16: modificar una entrada del cronograma (día y/o enfoque).
+export async function modificarCronograma(id: number, payload: { dia?: string; enfoque?: string }) {
+  const { data } = await api.patch(`/rutinas/cronograma/${id}/`, payload);
+  return data;
+}
+
 export async function eliminarCronograma(id: number) {
   await api.delete(`/rutinas/cronograma/${id}/`);
 }
