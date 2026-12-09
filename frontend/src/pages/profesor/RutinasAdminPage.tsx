@@ -92,12 +92,14 @@ export function RutinasAdminPage() {
     queryFn: listarTodasLasRutinas,
   });
 
-  // Rutina más reciente de cada alumno (para mostrarla en el listado sin pedir una por una).
+  // Rutina vigente de cada alumno (para mostrarla en el listado sin pedir una por una).
   const rutinaPorAlumno = useMemo(() => {
-    const mapa = new Map<number, any>();
+    const porAlumno = new Map<number, any[]>();
     for (const r of todasLasRutinas ?? []) {
-      if (!mapa.has(r.usuario)) mapa.set(r.usuario, r);
+      porAlumno.set(r.usuario, [...(porAlumno.get(r.usuario) ?? []), r]);
     }
+    const mapa = new Map<number, any>();
+    porAlumno.forEach((lista, usuario) => mapa.set(usuario, rutinaVigente(lista)));
     return mapa;
   }, [todasLasRutinas]);
 
@@ -146,7 +148,8 @@ export function RutinasAdminPage() {
     queryFn: () => listarRutinasDeAlumno(alumnoId as number),
     enabled: !!alumnoId,
   });
-  const rutinaActual = rutinas?.[0] ?? null;
+  const rutinaActual = rutinaVigente(rutinas);
+  const otrasRutinas = (rutinas ?? []).filter((r: any) => r.id !== rutinaActual?.id);
   const rutinaDetalle = rutinas?.find((r: any) => r.id === rutinaDetalleId) ?? null;
 
   function seleccionarAlumno(id: number) {
@@ -300,8 +303,9 @@ export function RutinasAdminPage() {
               {tab === "rutinas" && (
                 <PanelRutinaActual
                   rutina={rutinaActual}
-                  onVerCompleta={() => setRutinaDetalleId(rutinaActual.id)}
-                  onEditar={() => setFormRutina({ rutina: rutinaActual })}
+                  otras={otrasRutinas}
+                  onVer={(r) => setRutinaDetalleId(r.id)}
+                  onEditar={(r) => setFormRutina({ rutina: r })}
                 />
               )}
 
@@ -346,15 +350,27 @@ export function RutinasAdminPage() {
   );
 }
 
+/**
+ * Rutina "actual" de un alumno: la activa más reciente. Si no tiene ninguna activa,
+ * la más reciente (se muestra con la etiqueta "Inactiva"). El backend ordena por fecha de inicio.
+ */
+function rutinaVigente(rutinas: any[] | undefined) {
+  if (!rutinas?.length) return null;
+  return rutinas.find((r) => r.estado === "activa") ?? rutinas[0];
+}
+
 function PanelRutinaActual({
   rutina,
-  onVerCompleta,
+  otras,
+  onVer,
   onEditar,
 }: {
   rutina: any;
-  onVerCompleta: () => void;
-  onEditar: () => void;
+  otras: any[];
+  onVer: (rutina: any) => void;
+  onEditar: (rutina: any) => void;
 }) {
+  const onVerCompleta = () => onVer(rutina);
   if (!rutina) {
     return (
       <p className="text-white/50">
@@ -400,7 +416,7 @@ function PanelRutinaActual({
             Ver rutina completa <ChevronRight size={16} />
           </button>
           <button
-            onClick={onEditar}
+            onClick={() => onEditar(rutina)}
             aria-label="Editar rutina"
             title="Editar rutina"
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white/10 hover:bg-white/15"
@@ -409,6 +425,39 @@ function PanelRutinaActual({
           </button>
         </div>
       </div>
+
+      {otras.length > 0 && (
+        // CU13 - Flujo alternativo 1 (actor Profesor): acceso a las demás rutinas del alumno.
+        <div className="mt-4">
+          <h2 className="mb-2 text-sm font-semibold text-white/70">Otras rutinas ({otras.length})</h2>
+          <ul className="space-y-1.5">
+            {otras.map((r) => (
+              <li key={r.id} className="flex items-center gap-2 rounded-lg bg-brand-bg px-3 py-2 text-sm">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-medium">{r.nombre || "Rutina"}</p>
+                  <p className="text-xs text-white/40">Desde {formatearFecha(r.fecha_inicio)}</p>
+                </div>
+                <Pill texto={r.estado === "activa" ? "Activa" : "Inactiva"} tono={r.estado === "activa" ? "accent" : "gris"} />
+                <button
+                  type="button"
+                  onClick={() => onVer(r)}
+                  className="rounded-lg px-2.5 py-1 text-xs font-medium text-brand-accent hover:bg-brand-accent/10"
+                >
+                  Ver
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onEditar(r)}
+                  aria-label={`Editar ${r.nombre || "rutina"}`}
+                  className="rounded p-1 text-white/40 hover:bg-white/10 hover:text-white"
+                >
+                  <Pencil size={14} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </div>
   );
 }
