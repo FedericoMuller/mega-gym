@@ -1,4 +1,5 @@
 import { api } from "./client";
+import type { Seguimiento } from "./seguimiento";
 
 // --- Usuarios (alumnos) ---
 export interface FiltrosAlumnos {
@@ -182,7 +183,7 @@ export async function modificarRutina(id: number, payload: any) {
 // --- Seguimiento (RF.5, RF.7: el profesor también puede crear/modificar el plan de un alumno) ---
 export async function listarSeguimientoDeAlumno(usuarioId: number) {
   const { data } = await api.get("/seguimiento/", { params: { usuario: usuarioId } });
-  return data.results ?? data;
+  return (data.results ?? data) as Seguimiento[];
 }
 
 export async function crearSeguimientoParaAlumno(usuarioId: number, payload: any) {
