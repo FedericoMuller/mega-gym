@@ -9,9 +9,14 @@ class DescuentoSerializer(serializers.ModelSerializer):
 
 
 class SocioSerializer(serializers.ModelSerializer):
+    # RF.28: datos calculados (solo lectura) para mostrar el estado real de la membresía.
+    membresia_vencida = serializers.BooleanField(read_only=True)
+    esta_vigente = serializers.BooleanField(read_only=True)
+
     class Meta:
         model = Socio
         fields = [
             "id", "usuario", "nombre", "apellido", "dni",
             "fecha_inicio", "fecha_vencimiento", "estado", "descuento",
+            "membresia_vencida", "esta_vigente",
         ]

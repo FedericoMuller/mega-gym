@@ -1,8 +1,20 @@
 import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/context/AuthContext";
-import { descargarCertificadoSocio, obtenerMiSocio } from "@/api/socios";
+import {
+  ETIQUETA_MEMBRESIA,
+  descargarCertificadoSocio,
+  estadoMembresia,
+  obtenerMiSocio,
+} from "@/api/socios";
 import { ModalMensaje } from "@/components/ui/ModalMensaje";
+
+const CLASE_MEMBRESIA = {
+  activo: "font-semibold text-brand-accent",
+  vencido: "font-semibold text-red-400",
+  inactivo: "font-semibold text-white/50",
+  no_registrado: "text-white/40",
+};
 
 function formatearFecha(fecha: string | null) {
   if (!fecha) return "Sin fecha de nacimiento cargada";
@@ -74,6 +86,10 @@ export function PerfilPage() {
       if (err.response?.status === 404) {
         setErrorCredencial(
           "Su usuario no esta registrado como socio del club, por lo cual no es posible generar la constancia de socio activo"
+        );
+      } else if (err.response?.status === 403 && err.response.data?.motivo === "vencido") {
+        setErrorCredencial(
+          `Su membresía de socio venció el ${formatearFecha(err.response.data.fecha_vencimiento)}, por lo cual no es posible generar la constancia de socio activo. Regularice su cuota para volver a descargarla`
         );
       } else if (err.response?.status === 403) {
         setErrorCredencial(
@@ -176,16 +192,8 @@ export function PerfilPage() {
           {usuario.rol === "alumno" && (
             <div className="flex items-center justify-between rounded-lg bg-brand-surface px-4 py-3">
               <span className="text-white/50">Estado de socio</span>
-              <span
-                className={
-                  socio?.estado === "activo"
-                    ? "font-semibold text-brand-accent"
-                    : socio
-                    ? "font-semibold text-white/50"
-                    : "text-white/40"
-                }
-              >
-                {socio?.estado === "activo" ? "Activo" : socio ? "Inactivo" : "No registrado"}
+              <span className={CLASE_MEMBRESIA[estadoMembresia(socio ?? null)]}>
+                {ETIQUETA_MEMBRESIA[estadoMembresia(socio ?? null)]}
               </span>
             </div>
           )}

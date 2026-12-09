@@ -200,8 +200,20 @@ def certificado_socio_activo(request):
     except Socio.DoesNotExist:
         return Response({"detail": "El usuario no tiene un registro de socio asociado."}, status=404)
 
+    # "motivo" le permite al frontend explicar por qué no se puede emitir la constancia.
     if socio.estado != EstadoSocio.ACTIVO:
-        return Response({"detail": "El socio no está activo."}, status=403)
+        return Response({"detail": "El socio no está activo.", "motivo": "inactivo"}, status=403)
+
+    if socio.membresia_vencida:
+        # Sin esto se emitía una constancia de "socio activo" con un vencimiento ya pasado.
+        return Response(
+            {
+                "detail": f"La membresía venció el {socio.fecha_vencimiento.strftime('%d/%m/%Y')}.",
+                "motivo": "vencido",
+                "fecha_vencimiento": socio.fecha_vencimiento.isoformat(),
+            },
+            status=403,
+        )
 
     buffer = io.BytesIO()
     pdf = canvas.Canvas(buffer, pagesize=A4)

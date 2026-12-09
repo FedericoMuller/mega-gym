@@ -11,6 +11,14 @@ import {
 } from "@/api/admin";
 import { TablaResponsive } from "@/components/ui/TablaResponsive";
 import { formatearFecha } from "@/utils/formato";
+import { ETIQUETA_MEMBRESIA, estadoMembresia } from "@/api/socios";
+
+const CLASE_MEMBRESIA = {
+  activo: "text-brand-accent",
+  vencido: "font-medium text-red-400",
+  inactivo: "text-white/50",
+  no_registrado: "text-white/40",
+};
 
 const ESTADOS = [
   { value: "activo", label: "Activo" },
@@ -60,14 +68,21 @@ export function SociosAdminPage() {
           columnas={[
             { header: "Nombre", render: (s: any) => `${s.nombre} ${s.apellido}` },
             { header: "DNI", render: (s: any) => s.dni },
-            { header: "Vencimiento", render: (s: any) => formatearFecha(s.fecha_vencimiento) },
             {
-              header: "Estado",
+              header: "Vencimiento",
               render: (s: any) => (
-                <span className={s.estado === "activo" ? "text-brand-accent" : "text-white/50"}>
-                  {s.estado === "activo" ? "Activo" : "Inactivo"}
+                <span className={s.membresia_vencida ? "text-red-400" : ""}>
+                  {formatearFecha(s.fecha_vencimiento)}
                 </span>
               ),
+            },
+            {
+              // RF.28: "Vencido" = activo en el sistema pero con la membresía ya vencida
+              header: "Estado",
+              render: (s: any) => {
+                const estado = estadoMembresia(s);
+                return <span className={CLASE_MEMBRESIA[estado]}>{ETIQUETA_MEMBRESIA[estado]}</span>;
+              },
             },
             {
               header: "Descuento",
