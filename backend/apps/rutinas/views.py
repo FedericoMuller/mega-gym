@@ -1,3 +1,4 @@
+from django.db.models import Prefetch
 from django.shortcuts import get_object_or_404
 from rest_framework import viewsets, status
 from rest_framework.decorators import api_view, permission_classes
@@ -6,7 +7,9 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from apps.usuarios.permissions import EsProfesor
-from .models import TipoRutina, Rutina, RutinaEjercicio, RutinaEjercicioCompletado, Cronograma
+from .models import (
+    TipoRutina, Rutina, RutinaEjercicio, RutinaEjercicioCompletado, Cronograma, EstadoRutina,
+)
 from .serializers import TipoRutinaSerializer, RutinaSerializer, RutinaWriteSerializer, CronogramaSerializer
 
 
@@ -31,9 +34,10 @@ class CronogramaViewSet(viewsets.ModelViewSet):
         return [IsAuthenticated()]
 
     def get_queryset(self):
-        qs = Cronograma.objects.all()
+        qs = Cronograma.objects.ordenado_por_dia()  # de lunes a domingo
         if not self.request.user.es_profesor:
-            qs = qs.filter(rutina__usuario=self.request.user)
+            # RF.17: el alumno ve el cronograma de sus rutinas activas
+            qs = qs.filter(rutina__usuario=self.request.user, rutina__estado=EstadoRutina.ACTIVA)
         rutina_id = self.request.query_params.get("rutina")
         if rutina_id:
             qs = qs.filter(rutina_id=rutina_id)
@@ -49,7 +53,9 @@ class RutinaViewSet(viewsets.ModelViewSet):
     si la app crece, migrar a una capa de servicios (services.py) separada del view.
     """
     queryset = Rutina.objects.all().prefetch_related(
-        "items__ejercicio", "items__completados", "cronograma"
+        "items__ejercicio",
+        "items__completados",
+        Prefetch("cronograma", queryset=Cronograma.objects.ordenado_por_dia()),
     )
 
     def get_serializer_class(self):
@@ -66,7 +72,10 @@ class RutinaViewSet(viewsets.ModelViewSet):
         user = self.request.user
         qs = self.queryset.order_by("-fecha_inicio", "-id")
         if not user.es_profesor:
-            return qs.filter(usuario=user)  # RF.13: alumno ve solo su rutina
+            # RF.13 / CU13: el alumno ve solo sus rutinas ACTIVAS. Una rutina que el profesor
+            # desactivó deja de estar asignada: si no queda ninguna, el frontend muestra el
+            # mensaje del flujo de excepción 2; si hay más de una, permite elegir (flujo alt. 1).
+            return qs.filter(usuario=user, estado=EstadoRutina.ACTIVA)
         usuario_id = self.request.query_params.get("usuario")
         if usuario_id:
             qs = qs.filter(usuario_id=usuario_id)
@@ -106,6 +115,8 @@ def alternar_completado(request, item_id):
     item = get_object_or_404(RutinaEjercicio, pk=item_id)
     if item.rutina.usuario_id != request.user.id:
         raise PermissionDenied("Esta rutina no te pertenece.")
+    if item.rutina.estado != EstadoRutina.ACTIVA:
+        raise ValidationError({"detail": "La rutina no está activa."})
 
     fecha = request.data.get("fecha")
     if not fecha:
