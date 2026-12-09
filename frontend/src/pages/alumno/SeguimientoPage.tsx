@@ -1,44 +1,33 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Pencil } from "lucide-react";
+import { Pencil, Target } from "lucide-react";
 import {
   crearSeguimiento,
   listarSeguimiento,
   modificarSeguimiento,
+  type Seguimiento,
 } from "@/api/seguimiento";
 import { crearComentario, listarComentarios, modificarComentario, type Comentario } from "@/api/comentarios";
+import { FormPlanSeguimiento } from "@/components/seguimiento/FormPlanSeguimiento";
+import { HistorialPeso } from "@/components/seguimiento/HistorialPeso";
 import { OBJETIVOS_SEGUIMIENTO, formatearFecha } from "@/utils/formato";
 
+/**
+ * RF.5, RF.6: "Mi seguimiento" del alumno. Muestra el plan vigente (el más reciente),
+ * su progreso y el historial de pesos; el plan se crea o edita en un formulario
+ * precargado con los datos guardados.
+ */
 export function SeguimientoPage() {
   const queryClient = useQueryClient();
   const { data: planes, isLoading } = useQuery({
     queryKey: ["seguimiento"],
     queryFn: listarSeguimiento,
   });
+  // null = cerrado; { plan: null } = alta; { plan } = edición
+  const [formulario, setFormulario] = useState<{ plan: Seguimiento | null } | null>(null);
+  const refrescar = () => queryClient.invalidateQueries({ queryKey: ["seguimiento"] });
 
-  const [form, setForm] = useState({
-    objetivo: "perdida_peso",
-    peso_actual: "",
-    peso_objetivo: "",
-    fecha_inicio: new Date().toISOString().slice(0, 10),
-    fecha_objetivo: "",
-  });
-
-  const plan = planes?.[0];
-
-  const guardar = useMutation({
-    mutationFn: () => {
-      const payload = {
-        objetivo: form.objetivo,
-        peso_actual: Number(form.peso_actual),
-        peso_objetivo: Number(form.peso_objetivo),
-        fecha_inicio: form.fecha_inicio,
-        fecha_objetivo: form.fecha_objetivo,
-      };
-      return plan ? modificarSeguimiento(plan.id, payload) : crearSeguimiento(payload);
-    },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["seguimiento"] }),
-  });
+  const plan = planes?.[0]; // el backend los ordena del más reciente al más viejo
 
   if (isLoading) return <p className="text-white/60">Cargando...</p>;
 
@@ -46,67 +35,58 @@ export function SeguimientoPage() {
     <div>
       <h1 className="mb-4 text-xl font-bold">Mi seguimiento</h1>
 
-      {!plan && (
-        <p className="mb-4 text-white/70">
-          No hay plan de seguimiento asociado a este usuario.
-        </p>
+      {plan ? (
+        <section className="rounded-xl bg-brand-surface p-4">
+          <div className="mb-4 flex items-start justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand-accent/15 text-brand-accent">
+                <Target size={20} />
+              </div>
+              <div>
+                <p className="font-semibold">
+                  {OBJETIVOS_SEGUIMIENTO.find((o) => o.value === plan.objetivo)?.label ?? plan.objetivo}
+                </p>
+                <p className="text-xs text-white/50">
+                  Del {formatearFecha(plan.fecha_inicio)} al {formatearFecha(plan.fecha_objetivo)}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setFormulario({ plan })}
+              className="flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm text-white/70 ring-1 ring-white/15 hover:bg-white/5"
+            >
+              <Pencil size={14} /> Editar plan
+            </button>
+          </div>
+          <HistorialPeso plan={plan} onCambio={refrescar} />
+        </section>
+      ) : (
+        <section className="rounded-xl bg-brand-surface p-5 text-center">
+          <p className="mb-4 text-white/70">No hay plan de seguimiento asociado a este usuario.</p>
+          <button
+            type="button"
+            onClick={() => setFormulario({ plan: null })}
+            className="rounded-lg bg-brand-accent px-5 py-2.5 font-semibold text-black"
+          >
+            Nuevo plan de seguimiento
+          </button>
+        </section>
       )}
 
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          guardar.mutate();
-        }}
-        className="space-y-3"
-      >
-        <select
-          value={form.objetivo}
-          onChange={(e) => setForm({ ...form, objetivo: e.target.value })}
-          className="w-full rounded-lg bg-brand-surface px-4 py-3 outline-none"
-        >
-          {OBJETIVOS_SEGUIMIENTO.map((o) => (
-            <option key={o.value} value={o.value}>
-              {o.label}
-            </option>
-          ))}
-        </select>
-
-        <input
-          type="number"
-          step="0.1"
-          placeholder="Peso actual (kg)"
-          value={form.peso_actual}
-          onChange={(e) => setForm({ ...form, peso_actual: e.target.value })}
-          className="w-full rounded-lg bg-brand-surface px-4 py-3 placeholder-white/40 outline-none"
-          required
+      {formulario && (
+        <FormPlanSeguimiento
+          plan={formulario.plan}
+          guardar={(datos) =>
+            formulario.plan ? modificarSeguimiento(formulario.plan.id, datos) : crearSeguimiento(datos)
+          }
+          onGuardado={() => {
+            refrescar();
+            setFormulario(null);
+          }}
+          onCerrar={() => setFormulario(null)}
         />
-
-        <input
-          type="number"
-          step="0.1"
-          placeholder="Peso objetivo (kg)"
-          value={form.peso_objetivo}
-          onChange={(e) => setForm({ ...form, peso_objetivo: e.target.value })}
-          className="w-full rounded-lg bg-brand-surface px-4 py-3 placeholder-white/40 outline-none"
-          required
-        />
-
-        <input
-          type="date"
-          value={form.fecha_objetivo}
-          onChange={(e) => setForm({ ...form, fecha_objetivo: e.target.value })}
-          className="w-full rounded-lg bg-brand-surface px-4 py-3 outline-none"
-          required
-        />
-
-        <button
-          type="submit"
-          disabled={guardar.isPending}
-          className="w-full rounded-lg bg-brand-accent py-3 font-semibold text-black disabled:opacity-50"
-        >
-          {plan ? "Guardar cambios" : "Nuevo plan de seguimiento"}
-        </button>
-      </form>
+      )}
 
       <PanelComentarios />
     </div>

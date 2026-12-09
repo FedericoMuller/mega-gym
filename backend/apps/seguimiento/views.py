@@ -1,4 +1,5 @@
 from django.contrib.auth import get_user_model
+from django.db import transaction
 from rest_framework import viewsets
 from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
@@ -34,7 +35,19 @@ class SeguimientoViewSet(viewsets.ModelViewSet):
             usuario = self._alumno_del_request()  # RF.7: el profesor indica el alumno
         else:
             usuario = self.request.user
-        serializer.save(usuario=usuario)
+        with transaction.atomic():
+            plan = serializer.save(usuario=usuario)
+            # El historial arranca con el peso de partida, en la fecha de inicio del plan.
+            plan.registrar_peso(plan.peso_actual, fecha=plan.fecha_inicio)
+
+    def perform_update(self, serializer):
+        peso_anterior = serializer.instance.peso_actual
+        with transaction.atomic():
+            plan = serializer.save()
+            # Si se corrige el peso actual desde el formulario del plan, queda registrado
+            # en el historial (así "peso actual" y último registro siempre coinciden).
+            if plan.peso_actual != peso_anterior:
+                plan.registrar_peso(plan.peso_actual)
 
     def _alumno_del_request(self):
         """
@@ -51,6 +64,11 @@ class SeguimientoViewSet(viewsets.ModelViewSet):
 
 
 class LineaSeguimientoViewSet(viewsets.ModelViewSet):
+    """
+    RF.5, RF.6, RF.7: historial de pesos del plan de seguimiento. El alumno registra,
+    corrige o borra los pesajes de su propio plan; el profesor, los de cualquier alumno.
+    Después de cada cambio se recalcula el peso actual del plan.
+    """
     permission_classes = [IsAuthenticated]
     serializer_class = LineaSeguimientoSerializer
 
@@ -59,3 +77,22 @@ class LineaSeguimientoViewSet(viewsets.ModelViewSet):
         if user.es_profesor:
             return LineaSeguimiento.objects.all()
         return LineaSeguimiento.objects.filter(seguimiento__usuario=user)
+
+    @transaction.atomic
+    def perform_create(self, serializer):
+        linea = serializer.save()
+        linea.seguimiento.actualizar_peso_actual()
+
+    @transaction.atomic
+    def perform_update(self, serializer):
+        plan_anterior = serializer.instance.seguimiento
+        linea = serializer.save()
+        linea.seguimiento.actualizar_peso_actual()
+        if plan_anterior.pk != linea.seguimiento_id:
+            plan_anterior.actualizar_peso_actual()
+
+    @transaction.atomic
+    def perform_destroy(self, instance):
+        plan = instance.seguimiento
+        instance.delete()
+        plan.actualizar_peso_actual()

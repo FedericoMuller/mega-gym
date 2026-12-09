@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
-import { ChevronRight, Pencil, TrendingUp, X } from "lucide-react";
+import { ChevronRight, Pencil, TrendingUp } from "lucide-react";
 import {
   crearSeguimientoParaAlumno,
   listarAlumnos,
@@ -13,6 +13,9 @@ import {
   modificarUsuario,
 } from "@/api/admin";
 import { listarComentarios } from "@/api/comentarios";
+import type { Seguimiento } from "@/api/seguimiento";
+import { FormPlanSeguimiento } from "@/components/seguimiento/FormPlanSeguimiento";
+import { HistorialPeso } from "@/components/seguimiento/HistorialPeso";
 import { DIAS } from "@/utils/dias";
 import { NIVEL_LABEL, OBJETIVOS_SEGUIMIENTO, formatearFecha } from "@/utils/formato";
 import { DetalleRutinaModal } from "./DetalleRutinaModal";
@@ -519,12 +522,14 @@ function PanelDatos({ alumno, onGuardado }: { alumno: any; onGuardado: () => voi
 }
 
 function PanelHistorial({ alumnoId }: { alumnoId: number }) {
+  const queryClient = useQueryClient();
   const { data: planes, isLoading } = useQuery({
     queryKey: ["seguimiento-de-alumno", alumnoId],
     queryFn: () => listarSeguimientoDeAlumno(alumnoId),
   });
   // null = cerrado; { plan: null } = alta; { plan } = edición
-  const [formulario, setFormulario] = useState<{ plan: any | null } | null>(null);
+  const [formulario, setFormulario] = useState<{ plan: Seguimiento | null } | null>(null);
+  const refrescar = () => queryClient.invalidateQueries({ queryKey: ["seguimiento-de-alumno", alumnoId] });
 
   return (
     <div>
@@ -542,12 +547,17 @@ function PanelHistorial({ alumnoId }: { alumnoId: number }) {
         <p className="text-white/50">Sin planes de seguimiento cargados.</p>
       ) : (
         <div className="space-y-4 text-sm">
-          {planes.map((plan: any) => (
-            <div key={plan.id} className="rounded-lg bg-brand-bg p-3">
-              <div className="mb-1 flex items-start justify-between gap-2">
-                <p className="font-medium">
-                  {OBJETIVOS_SEGUIMIENTO.find((o) => o.value === plan.objetivo)?.label ?? plan.objetivo}
-                </p>
+          {planes.map((plan) => (
+            <div key={plan.id} className="rounded-lg border border-white/10 p-3">
+              <div className="mb-3 flex items-start justify-between gap-2">
+                <div>
+                  <p className="font-medium">
+                    {OBJETIVOS_SEGUIMIENTO.find((o) => o.value === plan.objetivo)?.label ?? plan.objetivo}
+                  </p>
+                  <p className="text-xs text-white/50">
+                    {formatearFecha(plan.fecha_inicio)} → {formatearFecha(plan.fecha_objetivo)}
+                  </p>
+                </div>
                 <button
                   type="button"
                   onClick={() => setFormulario({ plan })}
@@ -557,173 +567,27 @@ function PanelHistorial({ alumnoId }: { alumnoId: number }) {
                   <Pencil size={14} />
                 </button>
               </div>
-              <p className="mb-2 text-xs text-white/50">
-                Peso actual {plan.peso_actual}kg → objetivo {plan.peso_objetivo}kg
-              </p>
-              {plan.lineas?.length ? (
-                <ul className="space-y-1 border-t border-white/10 pt-2">
-                  {plan.lineas.map((l: any) => (
-                    <li key={l.id} className="flex justify-between text-white/60">
-                      <span>{formatearFecha(l.fecha_actualizacion)}</span>
-                      <span>{l.peso_actualizacion}kg</span>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-xs text-white/40">Sin actualizaciones registradas.</p>
-              )}
+              <HistorialPeso plan={plan} onCambio={refrescar} />
             </div>
           ))}
         </div>
       )}
 
       {formulario && (
-        <FormSeguimiento alumnoId={alumnoId} plan={formulario.plan} onCerrar={() => setFormulario(null)} />
+        <FormPlanSeguimiento
+          plan={formulario.plan}
+          guardar={(datos) =>
+            formulario.plan
+              ? modificarSeguimientoDeAlumno(formulario.plan.id, datos)
+              : crearSeguimientoParaAlumno(alumnoId, datos)
+          }
+          onGuardado={() => {
+            refrescar();
+            setFormulario(null);
+          }}
+          onCerrar={() => setFormulario(null)}
+        />
       )}
-    </div>
-  );
-}
-
-function FormSeguimiento({
-  alumnoId,
-  plan,
-  onCerrar,
-}: {
-  alumnoId: number;
-  plan: any | null;
-  onCerrar: () => void;
-}) {
-  const queryClient = useQueryClient();
-  const editando = plan !== null;
-  const [form, setForm] = useState({
-    objetivo: plan?.objetivo ?? "perdida_peso",
-    peso_actual: plan?.peso_actual ? String(plan.peso_actual) : "",
-    peso_objetivo: plan?.peso_objetivo ? String(plan.peso_objetivo) : "",
-    fecha_inicio: plan?.fecha_inicio ?? new Date().toISOString().slice(0, 10),
-    fecha_objetivo: plan?.fecha_objetivo ?? "",
-  });
-
-  const guardar = useMutation({
-    mutationFn: () => {
-      const payload = {
-        objetivo: form.objetivo,
-        peso_actual: Number(form.peso_actual),
-        peso_objetivo: Number(form.peso_objetivo),
-        fecha_inicio: form.fecha_inicio,
-        fecha_objetivo: form.fecha_objetivo,
-      };
-      return editando
-        ? modificarSeguimientoDeAlumno(plan.id, payload)
-        : crearSeguimientoParaAlumno(alumnoId, payload);
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["seguimiento-de-alumno", alumnoId] });
-      onCerrar();
-    },
-  });
-
-  const campo = "w-full rounded-lg bg-brand-bg px-3 py-2 text-sm outline-none ring-1 ring-white/10 focus:ring-brand-accent";
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4">
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          guardar.mutate();
-        }}
-        className="w-full max-w-sm space-y-3 rounded-xl bg-brand-surface p-5"
-      >
-        <header className="flex items-center justify-between">
-          <h2 className="text-lg font-bold">{editando ? "Editar plan de seguimiento" : "Nuevo plan de seguimiento"}</h2>
-          <button type="button" onClick={onCerrar} aria-label="Cerrar" className="text-white/50 hover:text-white">
-            <X size={18} />
-          </button>
-        </header>
-
-        <label className="block text-sm">
-          <span className="mb-1 block text-white/50">Objetivo</span>
-          <select
-            value={form.objetivo}
-            onChange={(e) => setForm({ ...form, objetivo: e.target.value })}
-            className={campo}
-          >
-            {OBJETIVOS_SEGUIMIENTO.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <div className="grid grid-cols-2 gap-3">
-          <label className="block text-sm">
-            <span className="mb-1 block text-white/50">Peso actual (kg)</span>
-            <input
-              type="number"
-              step="0.1"
-              required
-              value={form.peso_actual}
-              onChange={(e) => setForm({ ...form, peso_actual: e.target.value })}
-              className={campo}
-            />
-          </label>
-          <label className="block text-sm">
-            <span className="mb-1 block text-white/50">Peso objetivo (kg)</span>
-            <input
-              type="number"
-              step="0.1"
-              required
-              value={form.peso_objetivo}
-              onChange={(e) => setForm({ ...form, peso_objetivo: e.target.value })}
-              className={campo}
-            />
-          </label>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3">
-          <label className="block text-sm">
-            <span className="mb-1 block text-white/50">Fecha de inicio</span>
-            <input
-              type="date"
-              required
-              value={form.fecha_inicio}
-              onChange={(e) => setForm({ ...form, fecha_inicio: e.target.value })}
-              className={campo}
-            />
-          </label>
-          <label className="block text-sm">
-            <span className="mb-1 block text-white/50">Fecha objetivo</span>
-            <input
-              type="date"
-              required
-              value={form.fecha_objetivo}
-              onChange={(e) => setForm({ ...form, fecha_objetivo: e.target.value })}
-              className={campo}
-            />
-          </label>
-        </div>
-
-        {guardar.isError && (
-          <p className="text-sm text-red-400">No se pudo guardar el plan. Revisá los datos e intentá de nuevo.</p>
-        )}
-
-        <div className="flex gap-3 pt-1">
-          <button
-            type="submit"
-            disabled={guardar.isPending}
-            className="flex-1 rounded-lg bg-brand-accent py-2.5 text-sm font-semibold text-black disabled:opacity-50"
-          >
-            {guardar.isPending ? "Guardando..." : editando ? "Guardar cambios" : "Guardar plan"}
-          </button>
-          <button
-            type="button"
-            onClick={onCerrar}
-            className="rounded-lg px-4 py-2.5 text-sm text-white/60 hover:bg-white/5"
-          >
-            Cancelar
-          </button>
-        </div>
-      </form>
     </div>
   );
 }
