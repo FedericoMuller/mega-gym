@@ -176,7 +176,8 @@ def login_alumno(request):
         usuario = Usuario.objects.get(dni=dni, rol="alumno")
     except Usuario.DoesNotExist:
         return Response(
-            {"detail": "No se encontraron datos para ese DNI."},
+            # CU13 - Flujo de excepción 3
+            {"detail": "No se encontraron datos para ese DNI, por favor contactar al profesor."},
             status=status.HTTP_404_NOT_FOUND,
         )
 
