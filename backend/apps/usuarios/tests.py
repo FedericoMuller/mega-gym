@@ -103,3 +103,11 @@ class AutoedicionAlumnoTests(APITestCase):
     def test_alumno_no_puede_editar_a_otro_alumno(self):
         r = self.client.patch(f"/api/usuarios/{self.otro_alumno.id}/", {"first_name": "X"})
         self.assertEqual(r.status_code, status.HTTP_403_FORBIDDEN)
+
+
+class LoginAlumnoTests(APITestCase):
+    def test_dni_inexistente_sugiere_contactar_al_profesor(self):
+        # CU13 - Flujo de excepción 3
+        r = self.client.post("/api/usuarios/auth/login-alumno/", {"dni": "99999999"})
+        self.assertEqual(r.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(r.data["detail"], "No se encontraron datos para ese DNI, por favor contactar al profesor.")

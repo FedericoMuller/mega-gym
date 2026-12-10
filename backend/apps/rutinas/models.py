@@ -1,3 +1,5 @@
+import unicodedata
+
 from django.db import models
 from django.conf import settings
 
@@ -105,11 +107,52 @@ class RutinaEjercicioCompletado(models.Model):
         return f"{self.item} completado el {self.fecha}"
 
 
+def _sin_tildes(texto):
+    return "".join(
+        c for c in unicodedata.normalize("NFD", texto) if unicodedata.category(c) != "Mn"
+    ).lower()
+
+
+# Días válidos del cronograma, en orden de la semana: "Lunes", "Martes", ..., "Domingo".
+DIAS_CRONOGRAMA = [etiqueta for _, etiqueta in DiaSemana.choices]
+
+
+def normalizar_dia(texto):
+    """
+    "lunes", "LUNES", "Miercoles", "mie" -> "Lunes", "Miércoles".
+    Devuelve None si el texto no es un día de la semana.
+    """
+    buscado = _sin_tildes((texto or "").strip())
+    for valor, etiqueta in DiaSemana.choices:
+        if buscado in (valor, _sin_tildes(etiqueta)):
+            return etiqueta
+    return None
+
+
+class CronogramaQuerySet(models.QuerySet):
+    def ordenado_por_dia(self):
+        """Ordena las entradas de lunes a domingo (las que no son un día válido, al final)."""
+        casos = [
+            models.When(dia__iexact=variante, then=models.Value(i))
+            for i, (valor, etiqueta) in enumerate(DiaSemana.choices)
+            for variante in {etiqueta, _sin_tildes(etiqueta), valor}
+        ]
+        return self.annotate(
+            orden_dia=models.Case(*casos, default=models.Value(99), output_field=models.IntegerField())
+        ).order_by("orden_dia", "id")
+
+
 class Cronograma(models.Model):
-    """RF.16, RF.17: cronograma de la rutina (Incluye: dia, enfoque)."""
+    """
+    RF.16, RF.17: cronograma de la rutina (Incluye: dia, enfoque).
+    El día se guarda como el nombre del día de la semana ("Lunes"...) y cada día
+    aparece una sola vez por rutina (validado en CronogramaSerializer).
+    """
     rutina = models.ForeignKey(Rutina, on_delete=models.CASCADE, related_name="cronograma")
     dia = models.CharField(max_length=20)
     enfoque = models.CharField(max_length=100)  # ej: Espalda, Biceps, Triceps, Hombros
+
+    objects = CronogramaQuerySet.as_manager()
 
     def __str__(self):
         return f"{self.dia} - {self.enfoque}"

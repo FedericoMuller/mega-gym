@@ -4,7 +4,9 @@ from django.db import transaction
 from rest_framework import serializers
 
 from apps.ejercicios.serializers import EjercicioSerializer
-from .models import TipoRutina, Rutina, RutinaEjercicio, RutinaEjercicioCompletado, Cronograma
+from .models import (
+    TipoRutina, Rutina, RutinaEjercicio, RutinaEjercicioCompletado, Cronograma, normalizar_dia,
+)
 
 PATRON_REPETICIONES = re.compile(r"^(\d{1,3})(?:-(\d{1,3}))?$")
 
@@ -16,9 +18,42 @@ class TipoRutinaSerializer(serializers.ModelSerializer):
 
 
 class CronogramaSerializer(serializers.ModelSerializer):
+    """
+    RF.16: crear y modificar el cronograma (día, enfoque). Reglas de negocio:
+    el día tiene que ser un día de la semana y no puede repetirse en la misma rutina.
+    """
+
     class Meta:
         model = Cronograma
         fields = ["id", "rutina", "dia", "enfoque"]
+
+    def to_representation(self, instancia):
+        datos = super().to_representation(instancia)
+        # Entradas cargadas antes de validar el día ("lun", "miercoles"): se muestran con el nombre completo.
+        datos["dia"] = normalizar_dia(datos["dia"]) or datos["dia"]
+        return datos
+
+    def validate_dia(self, dia):
+        normalizado = normalizar_dia(dia)
+        if normalizado is None:
+            raise serializers.ValidationError("Elegí un día de la semana (de lunes a domingo).")
+        return normalizado
+
+    def validate_enfoque(self, enfoque):
+        enfoque = enfoque.strip()
+        if not enfoque:
+            raise serializers.ValidationError("Indicá el enfoque del día (por ejemplo, Espalda).")
+        return enfoque
+
+    def validate(self, datos):
+        rutina = datos.get("rutina") or getattr(self.instance, "rutina", None)
+        dia = datos.get("dia") or getattr(self.instance, "dia", None)
+        repetidos = Cronograma.objects.filter(rutina=rutina, dia__iexact=dia)
+        if self.instance is not None:
+            repetidos = repetidos.exclude(pk=self.instance.pk)
+        if rutina and dia and repetidos.exists():
+            raise serializers.ValidationError({"dia": f"La rutina ya tiene una entrada para el {dia}."})
+        return datos
 
 
 class RutinaEjercicioSerializer(serializers.ModelSerializer):

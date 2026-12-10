@@ -11,6 +11,7 @@ import {
 } from "@/api/rutinas";
 import { Miniatura } from "@/components/ejercicios/piezas";
 import { DIAS, fechaDeHoyISO, semanaDe, type DiaConFecha } from "@/utils/dias";
+import { NIVEL_LABEL, formatearFecha } from "@/utils/formato";
 
 function estanTodosCompletados(items: RutinaItem[], fecha: string) {
   return items.length > 0 && items.every((i) => i.completados.includes(fecha));
@@ -27,11 +28,13 @@ export function RutinasPage() {
   const [fechaSeleccionada, setFechaSeleccionada] = useState(hoy);
   const [abierto, setAbierto] = useState(true);
   const [verTodos, setVerTodos] = useState(false);
+  const [rutinaElegida, setRutinaElegida] = useState<number | null>(leerRutinaElegida);
 
   if (isLoading) return <p className="text-white/60">Cargando rutinas...</p>;
 
   if (!rutinas || rutinas.length === 0) {
-    // CU13 - Flujo de excepción: usuario sin rutinas asignadas
+    // CU13 - Flujo de excepción 2: el alumno no tiene rutinas (activas) asignadas.
+    // El backend solo le devuelve las rutinas activas.
     return (
       <div className="rounded-lg bg-brand-surface p-6 text-center text-white/70">
         No tenés rutinas asignadas. Contactá a tu profesor.
@@ -39,7 +42,13 @@ export function RutinasPage() {
     );
   }
 
-  const rutina = rutinas[0]; // rutina activa más reciente
+  // CU13 - Flujo alternativo 1: con más de una rutina activa, el alumno elige cuál ver.
+  // Por defecto, la más reciente (el backend las ordena por fecha de inicio).
+  const rutina = rutinas.find((r) => r.id === rutinaElegida) ?? rutinas[0];
+  function elegirRutina(id: number) {
+    setRutinaElegida(id);
+    guardarRutinaElegida(id);
+  }
   const diaSeleccionado = semana.find((d) => d.fecha === fechaSeleccionada) ?? semana[0];
   const itemsDelDia = rutina.items
     .filter((i) => i.dia === diaSeleccionado.codigo)
@@ -50,6 +59,10 @@ export function RutinasPage() {
   return (
     <div>
       <h1 className="mb-4 text-xl font-bold">Mis rutinas</h1>
+
+      {rutinas.length > 1 && (
+        <SelectorDeRutina rutinas={rutinas} seleccionada={rutina.id} onSeleccionar={elegirRutina} />
+      )}
 
       <TiraDeDias semana={semana} fechaSeleccionada={fechaSeleccionada} onSeleccionar={setFechaSeleccionada} />
 
@@ -88,6 +101,67 @@ export function RutinasPage() {
       {verTodos && (
         <ModalTodosLosEjercicios rutina={rutina} semana={semana} onCerrar={() => setVerTodos(false)} />
       )}
+    </div>
+  );
+}
+
+// La rutina elegida se recuerda en este navegador (si el almacenamiento no está
+// disponible, simplemente se muestra la más reciente).
+const CLAVE_RUTINA_ELEGIDA = "rutina_elegida";
+
+function leerRutinaElegida(): number | null {
+  try {
+    const valor = localStorage.getItem(CLAVE_RUTINA_ELEGIDA);
+    return valor ? Number(valor) : null;
+  } catch {
+    return null;
+  }
+}
+
+function guardarRutinaElegida(id: number) {
+  try {
+    localStorage.setItem(CLAVE_RUTINA_ELEGIDA, String(id));
+  } catch {
+    // sin almacenamiento: la elección dura mientras la pantalla esté abierta
+  }
+}
+
+function SelectorDeRutina({
+  rutinas,
+  seleccionada,
+  onSeleccionar,
+}: {
+  rutinas: Rutina[];
+  seleccionada: number;
+  onSeleccionar: (id: number) => void;
+}) {
+  return (
+    <div className="mb-4">
+      <p className="mb-2 text-sm text-white/50">Tenés {rutinas.length} rutinas activas. Elegí cuál ver:</p>
+      <div className="flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Rutinas activas">
+        {rutinas.map((r) => {
+          const activa = r.id === seleccionada;
+          return (
+            <button
+              key={r.id}
+              type="button"
+              role="tab"
+              aria-selected={activa}
+              onClick={() => onSeleccionar(r.id)}
+              className={`shrink-0 rounded-xl px-4 py-2 text-left text-sm transition-colors ${
+                activa
+                  ? "bg-brand-accent font-semibold text-black"
+                  : "bg-brand-surface text-white/70 ring-1 ring-white/10 hover:bg-white/10"
+              }`}
+            >
+              <span className="block">{r.nombre || "Rutina sin nombre"}</span>
+              <span className={`block text-xs ${activa ? "text-black/60" : "text-white/40"}`}>
+                {r.tipo_rutina?.nombre ?? NIVEL_LABEL[r.nivel] ?? r.nivel} · desde {formatearFecha(r.fecha_inicio)}
+              </span>
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }
