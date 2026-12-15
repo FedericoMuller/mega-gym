@@ -10,7 +10,7 @@ import {
 } from "@/api/admin";
 import { SelectorEjercicios } from "@/components/ejercicios/SelectorEjercicios";
 import { ChipsEjercicio, Miniatura } from "@/components/ejercicios/piezas";
-import { DIAS, nombreDia, type DiaCodigo } from "@/utils/dias";
+import { DIAS, fechaDeHoyISO, nombreDia, type DiaCodigo } from "@/utils/dias";
 
 interface ItemForm {
   ejercicio: any;
@@ -60,7 +60,7 @@ export function FormRutina({ usuarioId, alumnoNombre, rutina, onCerrar, onGuarda
   const [form, setForm] = useState({
     nombre: rutina?.nombre ?? "",
     objetivo: rutina?.objetivo ?? "",
-    fecha_inicio: rutina?.fecha_inicio ?? new Date().toISOString().slice(0, 10),
+    fecha_inicio: rutina?.fecha_inicio ?? fechaDeHoyISO(), // hora local, no UTC
     nivel: rutina?.nivel ?? "adaptativo",
     estado: rutina?.estado ?? "activa",
     tipo_rutina: rutina?.tipo_rutina?.id ? String(rutina.tipo_rutina.id) : "",

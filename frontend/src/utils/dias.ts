@@ -23,7 +23,17 @@ function aISO(fecha: Date) {
   return `${anio}-${mes}-${dia}`;
 }
 
+/**
+ * Fecha de hoy en formato AAAA-MM-DD según la hora LOCAL. Ojo: toISOString() usa UTC,
+ * así que en Argentina después de las 21 h devuelve el día siguiente.
+ */
 export const fechaDeHoyISO = () => aISO(new Date());
+
+/** Suma (o resta) días a una fecha AAAA-MM-DD, trabajando en hora local. */
+export function sumarDias(fechaISO: string, dias: number) {
+  const [anio, mes, dia] = fechaISO.split("-").map(Number);
+  return aISO(new Date(anio, mes - 1, dia + dias));
+}
 
 export interface DiaConFecha {
   codigo: DiaCodigo;
