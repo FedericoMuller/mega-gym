@@ -214,9 +214,9 @@ mega-gym/
 │   ├── config/              # settings, urls raíz, wsgi/asgi
 │   └── apps/
 │       ├── usuarios/        # Usuario, Alumno/Profesor, Comentario, login (RF.1-4, 24-26, 29)
-│       ├── ejercicios/      # Ejercicio, Accesorio, Peso, Serie, Repetición (RF.8-11)
+│       ├── ejercicios/      # Ejercicio, Accesorio (RF.8-9) + Peso, Serie, Repetición (ver 7.1)
 │       ├── maquinas/        # Maquina, EstadoMaquina (RF.22-23)
-│       ├── rutinas/         # Rutina, TipoRutina, Cronograma (RF.12-20)
+│       ├── rutinas/         # Rutina, RutinaEjercicio, TipoRutina, Cronograma (RF.10-20)
 │       ├── seguimiento/     # Seguimiento, LineaSeguimiento (RF.5-7)
 │       └── socios/          # Socio, Descuento, certificado PDF (RF.21, 27-28, 30-31)
 └── frontend/
@@ -226,30 +226,80 @@ mega-gym/
         ├── routes/           # RutaProtegida (guard por rol, RNF.4)
         ├── components/
         │   ├── layout/       # Layout responsive (sidebar desktop / bottom-nav mobile)
-        │   └── ui/           # componentes reutilizables (TablaResponsive)
+        │   ├── ejercicios/   # selector y piezas de ejercicios para armar rutinas
+        │   ├── seguimiento/  # HistorialPeso y FormPlanSeguimiento (alumno y profesor)
+        │   └── ui/           # componentes reutilizables (TablaResponsive, modales)
         └── pages/
             ├── auth/         # Login (alumno por DNI, profesor por usuario/clave)
             ├── alumno/       # Rutinas, detalle de ejercicio, seguimiento
-            └── profesor/     # Gestión de alumnos, rutinas, ejercicios, máquinas
+            └── profesor/     # Gestión de alumnos, rutinas, ejercicios, máquinas, socios
 ```
 
-## 6. Qué falta desarrollar (próximos pasos sugeridos)
+## 6. Estado del desarrollo
 
-La base ya cubre el flujo completo de auth + CRUD principal. Para completar el 100% de la
-matriz de trazabilidad del informe, quedan pendientes (en orden sugerido):
+Todos los requerimientos funcionales del informe técnico tienen implementación, salvo los
+puntos indicados en 6.1. Resumen por área (el detalle de cada RF está en los comentarios del código):
 
-1. **Detalle de rutina por alumno desde el panel del profesor** (CU12 completo: hoy
-   `RutinasAdminPage` lista alumnos, falta el detalle/edición de la rutina seleccionada — el
-   endpoint `GET /api/rutinas/?usuario=<id>` ya existe en el backend).
-2. **Cronograma**: CRUD de días/enfoques dentro de una rutina (RF.16-17).
-3. **Asociación de accesorios y máquinas al crear un ejercicio** desde el form del profesor
-   (el modelo y el serializer ya soportan `accesorio_ids`, falta el selector en la UI).
-4. **Gestión de socios y descuentos** en el panel profesor (RF.21, RF.27-28) — mismo patrón que
-   `MaquinasAdminPage`.
-5. **Historial de líneas de seguimiento** (gráfico de evolución de peso) en `SeguimientoPage`.
-6. Reemplazar el filtro `GET /rutinas/?usuario=<id>` real en el backend (agregar
-   `django_filters` o un query param manual en `RutinaViewSet.get_queryset`) para que el admin
-   pueda filtrar rutinas por alumno.
+| Área | Requerimientos | Dónde |
+|---|---|---|
+| Usuarios, estado, profesor asignado | RF.1-4 | Profesor → Alumnos · Perfil |
+| Plan de seguimiento e historial de peso | RF.5-7 | Alumno → Seguimiento · Profesor → Rutinas → Historial |
+| Ejercicios, accesorios, máquinas del ejercicio | RF.8-9 | Profesor → Ejercicios |
+| Peso, series y repeticiones | RF.10-11 | Armador de rutinas (por día) · ver 7.1 |
+| Rutinas, tipos, cronograma y asociaciones | RF.12-20, CU13 | Profesor → Rutinas · Alumno → Mis rutinas |
+| Descuentos y socios, constancia en PDF | RF.21, RF.27-28, RF.30-31 | Profesor → Socios · Perfil → Mi credencial |
+| Máquinas y su estado | RF.22-23 | Profesor → Máquinas |
+| Comentarios | RF.24-25 | Alumno → Seguimiento · ficha del alumno |
+| Roles | RF.26 | Solo el administrador cambia el rol (ver 6.1) |
 
-Cada uno de estos puntos ya tiene el modelo, serializer y permisos armados en el backend —
-el trabajo restante es mayormente de frontend (pantallas) y algún endpoint de filtrado puntual.
+### 6.1. Pendiente o a decidir
+
+- **RF.29 (estado de actividad del alumno):** el Perfil muestra el estado de *socio*, pero no el
+  estado del *usuario* (Activo / Inactivo). Un alumno inactivo no puede iniciar sesión.
+- **RF.26 (tipos de rol):** los roles son fijos (Alumno y Profesor) y solo el administrador puede
+  cambiar el rol de un usuario. No hay pantalla para crear roles nuevos: los permisos de la app
+  están definidos para esos dos roles.
+- **Gráfico de evolución de peso (RF.6):** pospuesto para no sumar dependencias a la app; hoy se
+  muestran el historial y una barra de avance hacia el objetivo.
+
+## 7. Decisiones de diseño respecto del informe técnico
+
+Diferencias conscientes entre la implementación y el informe, para tenerlas presentes en la defensa.
+
+### 7.1. Peso, series y repeticiones (RF.10, RF.11)
+
+El diagrama de clases de diseño (Anexo 3) modela `Peso`, `Serie` y `Repeticion` como clases
+asociadas a `Ejercicio`. En la app, el peso, las series y las repeticiones se guardan como datos de
+`RutinaEjercicio` (cada ejercicio dentro de una rutina y de un día), porque dependen de la rutina y
+del día ("Sentadilla 4×10 con 40 kg el lunes"), no del ejercicio en sí.
+
+**Decisión (dic. 2026): se conservan** las clases `Peso`, `Serie` y `Repeticion` (y sus endpoints
+`/api/ejercicios/pesos/`, `/series/`, `/repeticiones/`) para que el código siga correspondiendo con
+el diagrama, aunque ninguna pantalla las usa. Si más adelante se decide alinear todo, hay que
+borrarlas (con su migración) y actualizar el diagrama.
+
+### 7.2. Otras decisiones
+
+- **Baja de usuarios (RF.1, RF.2):** es lógica, poniendo el estado en Inactivo. No hay borrado físico
+  (`DELETE /api/usuarios/<id>/` responde 405), así se conserva el historial del alumno.
+- **Peso actual del plan (RF.5, RF.6):** es siempre el del último registro del historial. Al crear el
+  plan se guarda el primer registro con el peso de partida.
+- **Rutinas del alumno (CU13):** el alumno ve solo sus rutinas activas. Con más de una, elige cuál ver
+  (flujo alternativo 1); sin ninguna, ve el mensaje del flujo de excepción 2.
+- **Organización de la rutina (CU13, paso 3):** el informe habla de elegir el grupo muscular; la app
+  organiza la rutina por día de la semana y el grupo muscular es el "enfoque" del cronograma, que
+  admite una entrada por día.
+- **Constancia de socio (RF.30, RF.31):** se emite solo con la membresía vigente (estado Activo y
+  vencimiento no pasado). La vigencia se calcula al momento: no cambia el estado guardado.
+
+## 8. Tests
+
+El backend tiene tests automáticos por app (`backend/apps/*/tests.py`). Con el entorno virtual
+activado, desde `backend/`:
+
+```bash
+python manage.py test apps            # todos
+python manage.py test apps.rutinas    # una app
+```
+
+Django crea una base de datos de prueba temporal y la borra al terminar: no toca los datos reales.
