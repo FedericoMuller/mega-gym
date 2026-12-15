@@ -17,15 +17,8 @@ export const OBJETIVOS_SEGUIMIENTO = [
   { value: "mantenimiento", label: "Mantenimiento" },
 ];
 
-/**
- * Fecha de hoy en formato AAAA-MM-DD según la hora LOCAL. Ojo: toISOString() usa UTC,
- * así que en Argentina después de las 21 h devuelve el día siguiente.
- */
-export function hoyISO() {
-  const d = new Date();
-  const dos = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())}`;
-}
+/** Fecha de hoy (AAAA-MM-DD, hora local). Es la misma función que fechaDeHoyISO de utils/dias. */
+export { fechaDeHoyISO as hoyISO } from "./dias";
 
 /** 87.5 -> "87,5" (máximo un decimal, con coma). */
 export function formatearPeso(kg: number) {

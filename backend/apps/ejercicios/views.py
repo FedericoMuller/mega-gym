@@ -52,6 +52,9 @@ class EjercicioViewSet(SoloLecturaParaAlumno, viewsets.ModelViewSet):
         instance.delete()
 
 
+# Endpoints de Peso, Serie y Repeticion (clases del diagrama de clases de diseño).
+# Se conservan, pero ninguna pantalla los usa: el peso, las series y las repeticiones
+# de RF.10/RF.11 se manejan en rutinas.RutinaEjercicio (ver la decisión en models.py).
 class PesoViewSet(SoloLecturaParaAlumno, viewsets.ModelViewSet):
     queryset = Peso.objects.all()
     serializer_class = PesoSerializer

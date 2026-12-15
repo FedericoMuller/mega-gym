@@ -42,19 +42,38 @@ class Ejercicio(models.Model):
         return self.nombre_ejercicio
 
 
+# ---------------------------------------------------------------------------
+# DECISIÓN DE DISEÑO (punto 9, dic. 2026): Peso, Serie y Repeticion se CONSERVAN.
+#
+# Son clases del diagrama de clases de diseño del informe técnico (Anexo 3),
+# asociadas a Ejercicio, y se mantienen para que el código siga correspondiendo
+# con ese diagrama. Sin embargo, la aplicación NO las usa:
+#
+# el peso, las series y las repeticiones que el profesor carga (RF.10) y que el
+# alumno y el profesor ven (RF.11) se guardan como atributos de
+# rutinas.RutinaEjercicio (series, repeticiones, peso), porque dependen de la
+# rutina y del día ("Sentadilla 4x10 con 40 kg el lunes"), no del ejercicio en
+# sí: el mismo ejercicio se usa con cargas distintas en rutinas distintas.
+#
+# Sus endpoints (/api/ejercicios/pesos/, /series/, /repeticiones/) siguen
+# disponibles, pero ninguna pantalla los usa. Si más adelante se decide alinear
+# todo, hay que borrar estas clases (con su migración) y actualizar el diagrama.
+# ---------------------------------------------------------------------------
+
+
 class Peso(models.Model):
-    """RF.10: peso asociado a un ejercicio dentro de una rutina."""
+    """RF.10 (diagrama de clases): peso de un ejercicio. Sin uso: ver la decisión de arriba."""
     ejercicio = models.ForeignKey(Ejercicio, on_delete=models.CASCADE, related_name="pesos")
     cantidad = models.IntegerField()
 
 
 class Serie(models.Model):
-    """RF.10: series de un ejercicio."""
+    """RF.10 (diagrama de clases): series de un ejercicio. Sin uso: ver la decisión de arriba."""
     ejercicio = models.ForeignKey(Ejercicio, on_delete=models.CASCADE, related_name="series")
     cantidad = models.IntegerField()
 
 
 class Repeticion(models.Model):
-    """RF.10: repeticiones asociadas a una serie."""
+    """RF.10 (diagrama de clases): repeticiones de una serie. Sin uso: ver la decisión de arriba."""
     serie = models.ForeignKey(Serie, on_delete=models.CASCADE, related_name="repeticiones")
     cantidad = models.IntegerField()

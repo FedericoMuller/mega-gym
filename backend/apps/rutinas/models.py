@@ -67,9 +67,13 @@ class Rutina(models.Model):
 
 class RutinaEjercicio(models.Model):
     """
-    RF.18 + RF.10: ejercicio de una rutina para un día de la semana, con las
-    series y repeticiones (por serie) a realizar. El alumno tiene una lista
-    distinta de ejercicios por cada día.
+    RF.18 + RF.10 + RF.11: ejercicio de una rutina para un día de la semana, con
+    las series, las repeticiones (por serie) y el peso a realizar. El alumno tiene
+    una lista distinta de ejercicios por cada día.
+
+    Decisión de diseño: el peso, las series y las repeticiones se guardan ACÁ y no
+    en las clases Peso / Serie / Repeticion del diagrama (ejercicios/models.py),
+    porque dependen de la rutina y del día, no del ejercicio en sí.
     """
     rutina = models.ForeignKey(Rutina, on_delete=models.CASCADE, related_name="items")
     ejercicio = models.ForeignKey(

@@ -11,6 +11,7 @@ import {
 } from "@/api/admin";
 import { TablaResponsive } from "@/components/ui/TablaResponsive";
 import { formatearFecha } from "@/utils/formato";
+import { fechaDeHoyISO } from "@/utils/dias";
 import { ETIQUETA_MEMBRESIA, estadoMembresia } from "@/api/socios";
 
 const CLASE_MEMBRESIA = {
@@ -138,7 +139,7 @@ function FormSocio({
     nombre: socio?.nombre ?? "",
     apellido: socio?.apellido ?? "",
     dni: socio?.dni ?? "",
-    fecha_inicio: socio?.fecha_inicio ?? new Date().toISOString().slice(0, 10),
+    fecha_inicio: socio?.fecha_inicio ?? fechaDeHoyISO(), // hora local, no UTC
     fecha_vencimiento: socio?.fecha_vencimiento ?? "",
     estado: socio?.estado ?? "activo",
     descuento: socio?.descuento ? String(socio.descuento) : "",

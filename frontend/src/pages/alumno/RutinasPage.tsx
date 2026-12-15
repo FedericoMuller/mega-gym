@@ -10,7 +10,7 @@ import {
   type RutinaItem,
 } from "@/api/rutinas";
 import { Miniatura } from "@/components/ejercicios/piezas";
-import { DIAS, fechaDeHoyISO, semanaDe, type DiaConFecha } from "@/utils/dias";
+import { DIAS, fechaDeHoyISO, semanaDe, sumarDias, type DiaConFecha } from "@/utils/dias";
 import { NIVEL_LABEL, formatearFecha } from "@/utils/formato";
 
 function estanTodosCompletados(items: RutinaItem[], fecha: string) {
@@ -348,12 +348,8 @@ function TarjetaProximoEntrenamiento({
     const dia = siguiente ?? diasConEjercicios[0];
     const enEstaSemana = semana.find((s) => s.codigo === dia.codigo)!;
     const esFuturoEstaSemana = DIAS.findIndex((d) => d.codigo === dia.codigo) > hoyIdx;
-    let fecha = enEstaSemana.fecha;
-    if (!esFuturoEstaSemana) {
-      const f = new Date(enEstaSemana.fecha);
-      f.setDate(f.getDate() + 7);
-      fecha = f.toISOString().slice(0, 10);
-    }
+    // Si el próximo día ya pasó esta semana, es el de la semana que viene.
+    const fecha = esFuturoEstaSemana ? enEstaSemana.fecha : sumarDias(enEstaSemana.fecha, 7);
     return { dia, fecha };
   }, [diasConEjercicios, semana]);
 
